@@ -47,6 +47,11 @@ func dauerToleranzFuer(dauerSek float64) float64 {
 type PruefErgebnis struct {
 	Bestanden bool
 	Schritte  []PruefSchritt
+
+	// BilderFehlen: Gezählt wurde, und im Ergebnis fehlen (oder stehen zu
+	// viel) Bilder. Dann wird seit 0.23.1 nicht umgewandelt, sondern nur
+	// verlustfrei umgepackt (verarbeiten.go) — nie bei einem Zählfehler.
+	BilderFehlen bool
 }
 
 // PruefSchritt ist eine einzelne Prüfung.
@@ -167,6 +172,7 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 					diff = -diff
 				}
 				if diff > erlaubt {
+					ergebnis.BilderFehlen = true
 					pruefe("Bilder vollstaendig", false,
 						fmt.Sprintf("Quelle %d Bilder, Ergebnis %d - %d Unterschied, erlaubt sind %d", vorher, nachher, diff, erlaubt))
 					return ergebnis

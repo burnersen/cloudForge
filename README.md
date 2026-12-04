@@ -55,7 +55,7 @@ Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Sc
 - **Auto-CQ mit VMAF** – an mehreren Stellen jedes Films wird probeweise umgewandelt und mit dem Original verglichen. Gewählt wird die kleinste Datei, die das Qualitätsziel noch hält. Videos unter 1080p werden dafür auf 1080p vergrößert gemessen – so, wie sie im Vollbild aussehen.
 - **Lohnt sich nicht? Dann nur umpacken** – ist eine Datei schon AV1, kleiner als 720p, aus Halbbildern (interlaced, etwa 1080i aus TV-Aufnahmen), schon sehr schlank oder würde sie kaum kleiner, wird sie verlustfrei umgepackt. Das Bild bleibt bitgleich.
 - **Dolby Vision bleibt unangetastet** – solche Dateien überspringt CloudForge ganz, das Original bleibt, wie es ist.
-- **MKV oder MP4** – ab Werk MKV; auf Knopfdruck MP4, das iPhone und andere Apple-Geräte ohne Zusatz-App abspielen. Das Bild bleibt AV1, der Ton 1:1. Schon fertige MKV macht der Befehl `mkv2mp4` nachträglich verlustfrei zu MP4.
+- **MP4 oder MKV** – ab Werk MP4, das iPhone und andere Apple-Geräte ohne Zusatz-App abspielen; MKV nur, wenn etwas nicht in MP4 passt, oder auf Knopfdruck für alles. Das Bild bleibt AV1, der Ton 1:1. Schon fertige MKV macht der Befehl `mkv2mp4` nachträglich verlustfrei zu MP4.
 - **Prüfkette** – Größe, Spieldauer, Bildanzahl, Ton- und Untertitelspuren werden mit dem Original verglichen; auf Wunsch wird jedes Ergebnis komplett durchgelesen.
 - **Abbrechen ist vorgesehen**: Fenster zu oder Strg+C, Halbfertiges wird weggeräumt, das Original fasst CloudForge dabei nicht an, Fertiges bleibt fertig.
 - **Nächste Datei vorab holen** – während ein Film umgewandelt wird, kommt der nächste schon aus der Cloud (spart etwa 3 Minuten je Film).
@@ -158,7 +158,7 @@ Die Einstellungen stehen in `~/cloudforge/cloudforge.ini`; jeder Eintrag ist dor
 | `zielVMAFPerzentil` | `92` | Qualitätsziel für das Perzentil, gilt als Untergrenze. 92 ergibt im Schnitt so große Dateien wie Mittelwert 96 (gemessen an 6 Filmen). |
 | `zielVMAF` | `95` | Qualitätsziel für den Mittelwert – gilt immer, beim Perzentil als Sicherheitsnetz zusätzlich. So wird keine Datei schlechter als mit diesem Wert allein. 93 = sichtbar weicher, 98 = kaum vom Original zu unterscheiden. |
 | `originalBehandlung` | `verschieben` | `verschieben` (nach `originals/`), `loeschen` oder `behalten` |
-| `container` | `mkv` | `mkv` oder `mp4` (spielt auf iPhone und Mac ohne Zusatz-App). Das Bild ist in beiden dasselbe AV1. Was MP4 nicht verlustfrei aufnimmt, bleibt MKV. |
+| `container` | `mp4` | `mkv` oder `mp4` (spielt auf iPhone und Mac ohne Zusatz-App). Das Bild ist in beiden dasselbe AV1. Was MP4 nicht verlustfrei aufnimmt, bleibt MKV. |
 | `mindestErsparnisProzent` | `7` | Wird eine Datei nicht mindestens so viel kleiner, wird sie nur verlustfrei umgepackt. |
 | `kostenDeckelProzent` | `0` (aus) | Deckel wie bei NVENCForge: das neue Bild darf höchstens so viel Prozent des alten kosten – notfalls unter dem Qualitätsziel. |
 | `messfensterAnzahl`, `messfensterSek` | `4`, `9` | An so vielen Stellen wird die Qualität gemessen, je so viele Sekunden lang (nie unter 8). |

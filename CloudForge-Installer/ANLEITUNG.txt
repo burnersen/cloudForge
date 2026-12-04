@@ -98,8 +98,8 @@ Dateien mit Dolby Vision fasst CloudForge seit 0.23.0 gar nicht an: Ohne
 Dolby Vision zeigen sie oft falsche Farben. Sie bleiben, wo sie sind.
 
 MKV ODER MP4 (seit 0.21.0)
-  Ab Werk speichert CloudForge die Ergebnisse als MKV. iPhone, iPad und Mac
-  öffnen ohne Zusatz-App aber nur MP4. Ein Doppelklick auf das Symbol
+  Ab Werk speichert CloudForge die Ergebnisse seit 0.23.1 als MP4 (vorher
+  MKV), denn iPhone, iPad und Mac öffnen ohne Zusatz-App nur MP4. Ein Doppelklick auf das Symbol
   "CloudForge: MKV/MP4 umschalten" wechselt zwischen beiden; das Fenster
   sagt, was ab jetzt gilt. Mit MP4 heißen die Ergebnisse  Film.av1.mp4
   bzw.  Film.h264.mp4. Das Bild ist in beiden dasselbe AV1, der Ton bleibt
@@ -367,7 +367,7 @@ anderen Texteditor). Jede Einstellung ist darin erklärt. Die wichtigsten:
         loeschen     = Original wird gelöscht (spart sofort Platz)
         behalten     = Original bleibt, wo es ist
 
-    container=mkv
+    container=mp4
         mkv oder mp4 (seit 0.21.0): in welcher "Hülle" das Ergebnis
         gespeichert wird. mp4 spielt auf iPhone und Mac ohne Zusatz-App.
         Am einfachsten umschalten mit dem Symbol "CloudForge: MKV/MP4

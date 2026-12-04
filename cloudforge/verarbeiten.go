@@ -303,6 +303,15 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	if ctx.Err() != nil {
 		return fehler("", ErrAbgebrochen)
 	}
+	// Fehlen im Umgewandelten Bilder, wird es verworfen und die Datei nur
+	// verlustfrei umgepackt (seit 0.23.1, Nutzerwunsch 04.12.2026: lieber nicht
+	// umwandeln als kaputt). So gilt sie danach als erledigt und wird nicht
+	// bei jedem Lauf erneut stundenlang umgewandelt.
+	if !pruefung.Bestanden && pruefung.BilderFehlen {
+		os.Remove(lokalesErgebnis)
+		umpacken.grund = "beim Umwandeln wuerden Bilder fehlen (" + pruefung.ErsterFehler() + "), das Bild bleibt deshalb wie im Original"
+		return a.umpackenUndAblegen(ctx, umpacken)
+	}
 	if !pruefung.Bestanden {
 		return fehler("Pruefung nicht bestanden - "+pruefung.ErsterFehler(), nil)
 	}

@@ -80,10 +80,10 @@ func TestContainerSchaltenSchreibtDieINI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.Container != ContainerMKV {
-		t.Fatalf("ab Werk %q, erwartet mkv", e.Container)
+	if e.Container != ContainerMP4 {
+		t.Fatalf("ab Werk %q, erwartet mp4", e.Container)
 	}
-	for _, erwartet := range []string{ContainerMP4, ContainerMKV, ContainerMP4} {
+	for _, erwartet := range []string{ContainerMKV, ContainerMP4, ContainerMKV} {
 		if err := ContainerSchalten(pfad, e, containerUmschalten); err != nil {
 			t.Fatal(err)
 		}
@@ -195,6 +195,7 @@ func TestStarterListeHatUmschalter(t *testing.T) {
 
 func TestEinstellungenTextNenntContainer(t *testing.T) {
 	e := standardWerte()
+	e.Container = ContainerMKV
 	if text := einstellungenText(e); !strings.HasSuffix(text, "Ergebnis als MKV") {
 		t.Errorf("MKV fehlt: %s", text)
 	}

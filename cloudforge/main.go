@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.23.0"
+const appVersion = "0.23.1"
 
 func main() {
 	err := starten()

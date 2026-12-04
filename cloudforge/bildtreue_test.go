@@ -130,7 +130,7 @@ func TestVariableBildrateBehaeltAlleBilder(t *testing.T) {
 			t.Errorf("%s: %d von %d Bildern angekommen", endung, nachher, vorher)
 		}
 		info.GroesseBytes = DateiGroesse(ergebnis) * 2 // "kleiner geworden" soll bestehen
-		if p := ErgebnisPruefen(ctx, info, quelle, ergebnis, e, nil); !p.Bestanden {
+		if p := ErgebnisPruefen(ctx, info, quelle, ergebnis, e, nil); !p.Bestanden || p.BilderFehlen {
 			t.Errorf("%s: Pruefkette gescheitert: %s", endung, p.ErsterFehler())
 		}
 	}
@@ -146,7 +146,7 @@ func TestVariableBildrateBehaeltAlleBilder(t *testing.T) {
 	}
 	info.GroesseBytes = DateiGroesse(halb) * 2
 	p := ErgebnisPruefen(ctx, info, quelle, halb, e, nil)
-	if p.Bestanden || p.ErsterFehler()[:len("Bilder vollstaendig")] != "Bilder vollstaendig" {
+	if p.Bestanden || !p.BilderFehlen || p.ErsterFehler()[:len("Bilder vollstaendig")] != "Bilder vollstaendig" {
 		t.Errorf("fehlende Bilder muessen auffallen: %v / %s", p.Bestanden, p.ErsterFehler())
 	}
 }
