@@ -1,0 +1,52 @@
+# Freigabe: Legt das Versions-Tag auf GitHub selbst an und startet danach
+# release.yml. Für Umgebungen, aus denen kein Tag gepusht werden kann.
+#
+# Auslöser ist eine neue Datei .github/release-notes/vX.Y.Z.md auf main. Ihr
+# Inhalt wird die Nachricht des annotierten Tags und damit der Release-Text.
+# Die Version muss mit appVersion in cloudforge/main.go übereinstimmen. Gibt
+# es das Tag schon, passiert nichts.
+#
+# Ein mit dem Workflow-Schlüssel gepushtes Tag startet keine weiteren
+# Workflows, deshalb wird release.yml ausdrücklich angestossen (wie im
+# Sicherheitswächter, guard.sh).
+name: Freigabe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/release-notes/*.md'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  freigabe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Tag anlegen und Release starten
+        run: |
+          version=$(sed -n 's/^const appVersion = "\(.*\)"$/\1/p' cloudforge/main.go)
+          tag="v$version"
+          notizen=".github/release-notes/$tag.md"
+          if [ -z "$version" ] || [ ! -s "$notizen" ]; then
+            echo "Keine Release-Notizen $notizen zur Version '$version' - nichts zu tun."
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Tag $tag gibt es schon - nichts zu tun."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -F "$notizen" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          gh workflow run release.yml --ref main -f tag="$tag"
+          echo "Tag $tag angelegt, release.yml gestartet."
