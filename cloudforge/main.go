@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.23.1"
+const appVersion = "0.23.2"
 
 func main() {
 	err := starten()
@@ -99,6 +99,8 @@ func starten() error {
 	if err := WerkzeugePruefen(e); err != nil {
 		return err
 	}
+	// Ab hier wird gerechnet: der Mensch am Rechner hat Vorrang (vorrang_linux.go).
+	defer sitzungZurueckstellen()()
 
 	// mkv2mp4 läuft ohne Sperre, auch neben einem CloudForge-Lauf (mkv2mp4.go).
 	if *mkv2mp4 {

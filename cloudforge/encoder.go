@@ -651,14 +651,44 @@ func (f *ffmpegFortschritt) zeileLesen(zeile string) bool {
 // mehrere Threads, und ffmpeg würde die Priorität desjenigen erben, von dem
 // aus es gerade gestartet wird — das wäre Zufall.
 //
-// Fehlt "nice" (nur auf dem Entwicklungsrechner), läuft es normal.
+// Seit 0.23.2 zusätzlich mit der Rechen-Klasse "idle" (chrt --idle) und der
+// Festplatten-Klasse "idle" (ionice -c 3): ffmpeg rechnet und liest dann nur,
+// wenn niemand sonst etwas braucht. Gemessen 04.12.2026, zwei Rechenprozesse
+// auf einem Kern: mit nice 19 allein bekam der normale 97 %, mit chrt --idle
+// 99,8 %. Beides geht ohne root und reicht den Exit-Code von ffmpeg durch
+// (die Programme ersetzen sich der Reihe nach selbst, die Prozessnummer
+// bleibt). Gegen andere Sitzungen hilft das allein nicht, siehe
+// sitzungZurueckstellen (vorrang_linux.go).
+//
+// Fehlt eines der Hilfsprogramme (nur auf dem Entwicklungsrechner), wird es
+// ausgelassen.
 func schonenderBefehl(ctx context.Context, programm string, args ...string) *exec.Cmd {
-	nice, err := exec.LookPath("nice")
-	if err != nil {
+	kette := schonendeKette(exec.LookPath)
+	if len(kette) == 0 {
 		return exec.CommandContext(ctx, programm, args...)
 	}
-	return exec.CommandContext(ctx, nice, append([]string{"-n", "19", programm}, args...)...)
+	voll := append(append(kette[1:], programm), args...)
+	return exec.CommandContext(ctx, kette[0], voll...)
 }
+
+// schonendeKette baut "nice -n 19 chrt --idle 0 ionice -c 3" aus den
+// Programmen, die es gibt. suchen ist im Betrieb exec.LookPath.
+func schonendeKette(suchen func(string) (string, error)) []string {
+	var kette []string
+	if pfad, err := suchen("nice"); err == nil {
+		kette = append(kette, pfad, "-n", strconv.Itoa(niedrigsterVorrang))
+	}
+	if pfad, err := suchen("chrt"); err == nil {
+		kette = append(kette, pfad, "--idle", "0")
+	}
+	if pfad, err := suchen("ionice"); err == nil {
+		kette = append(kette, pfad, "-c", "3")
+	}
+	return kette
+}
+
+// niedrigsterVorrang ist der höchste nice-Wert.
+const niedrigsterVorrang = 19
 
 // ffmpegFehlerDeuten macht aus einem gescheiterten Lauf eine verständliche
 // Meldung — "exit status 1" allein hilft niemandem weiter.

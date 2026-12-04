@@ -43,6 +43,11 @@ ExecStart="%s" -automatik -hintergrund -ini "%s"
 # Ein Lauf durch den ganzen Bestand dauert Wochen. Ohne diese Zeile bricht
 # systemd einen oneshot-Dienst nach 90 Sekunden ab.
 TimeoutStartSec=infinity
+# Wer am Rechner arbeitet, hat Vorrang (seit 0.23.2): CloudForge rechnet
+# und liest nur, wenn sonst niemand etwas braucht. Geht ohne root.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
 # Was CloudForge tut, steht im Protokoll (~/cloudforge/protokoll/),
 # nur Fehler gehen zusaetzlich ins Journal.
 StandardOutput=null

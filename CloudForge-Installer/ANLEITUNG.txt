@@ -464,8 +464,10 @@ anderen Texteditor). Jede Einstellung ist darin erklärt. Die wichtigsten:
     kerne=6
         Wie stark SVT-AV1 parallel rechnet - keine feste Kernzahl. 6 ist
         das Maximum, mehr nimmt SVT-AV1 nicht an. Ein Film belegt damit gut
-        6 der 8 Kerne. Der Desktop bleibt trotzdem bedienbar, weil CloudForge
-        mit niedrigster Priorität rechnet.
+        6 der 8 Kerne. Der Desktop bleibt trotzdem bedienbar: Seit 0.23.2
+        rechnet CloudForge nur, wenn sonst niemand etwas braucht - auch
+        gegenüber einer RDP- oder SSH-Sitzung. Wer am Rechner arbeitet, hat
+        immer Vorrang.
 
     parallelDateien=1
         Wie viele Dateien gleichzeitig umgewandelt werden (seit 0.19.0).

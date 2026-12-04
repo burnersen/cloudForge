@@ -62,7 +62,7 @@ Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Sc
 - **Übersicht wie bei NVENCForge** – Fortschritt, Tempo, Restzeit und erwartete Größe; die Zeitschätzung lernt aus den letzten Filmen.
 - **Automatik und Zeitplan** – einen festen Ordner abarbeiten, auf Wunsch alle 30 Minuten von selbst, ganz ohne Fenster.
 - **Bilanz und Protokoll** – was dieser Lauf und alle Läufe zusammen gespart haben; ein Protokoll je Tag.
-- **Nimmt Rücksicht** – ffmpeg rechnet mit niedrigster Priorität, der Desktop bleibt bedienbar.
+- **Du hast Vorrang** – ffmpeg rechnet und liest nur, wenn sonst niemand etwas braucht, auch gegenüber einer RDP- oder SSH-Sitzung. Arbeitest du am Rechner, tritt CloudForge zurück (gemessen: unter 5 % statt fast alle Kerne); machst du nichts, rechnet es mit voller Kraft. Ganz ohne root.
 
 ## 🔄 So arbeitet CloudForge
 
