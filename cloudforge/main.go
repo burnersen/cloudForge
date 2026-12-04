@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.22.1"
+const appVersion = "0.23.0"
 
 func main() {
 	err := starten()
@@ -531,8 +531,16 @@ func eineDateiAnalysieren(ctx context.Context, anz *Anzeige, nummer, gesamt int,
 		uhrText(time.Duration(info.DauerSek)*time.Second))
 
 	// Wie im echten Lauf (KandidatPruefen): Unter 720p wird gar nicht gemessen.
+	if info.DolbyVision {
+		anz.Zeile("  Wuerde UEBERSPRUNGEN: %s", DolbyVision)
+		return nil
+	}
 	if unter720p(info.Breite, info.Hoehe) {
 		anz.Zeile("  Wuerde nur verlustfrei UMGEPACKT: %s", KleineAufloesung)
+		return nil
+	}
+	if info.Halbbilder {
+		anz.Zeile("  Wuerde nur verlustfrei UMGEPACKT: %s", Halbbilder)
 		return nil
 	}
 

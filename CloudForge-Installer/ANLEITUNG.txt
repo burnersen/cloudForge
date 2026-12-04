@@ -88,11 +88,14 @@ Beispiel: Aus  Daten/Film.mp4  wird  Daten/output/Film.av1.mkv,
           und  Film.mp4  liegt danach in  Daten/originals/
 
 Lohnt sich das Umwandeln nicht (die Datei ist schon AV1, kleiner als 720p,
-schon sehr schlank oder würde kaum kleiner), wird sie - wie bei NVENCForge -
-nur verlustfrei umgepackt: Das Bild bleibt genau gleich. Sie heißt
+aus Halbbildern wie 1080i-TV-Aufnahmen, schon sehr schlank oder würde kaum
+kleiner), wird sie - wie bei NVENCForge - nur verlustfrei umgepackt: Das Bild bleibt genau gleich. Sie heißt
 dann zum Beispiel
 Daten/output/Film.h264.mkv  (die Endung nennt das alte Format), und das
 Original wandert wie sonst nach "originals".
+
+Dateien mit Dolby Vision fasst CloudForge seit 0.23.0 gar nicht an: Ohne
+Dolby Vision zeigen sie oft falsche Farben. Sie bleiben, wo sie sind.
 
 MKV ODER MP4 (seit 0.21.0)
   Ab Werk speichert CloudForge die Ergebnisse als MKV. iPhone, iPad und Mac

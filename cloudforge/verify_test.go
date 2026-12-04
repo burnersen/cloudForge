@@ -120,12 +120,12 @@ func TestVollpruefungSchalter(t *testing.T) {
 	e.FFmpegPfad = filepath.Join(t.TempDir(), "gibt-es-nicht")
 
 	e.Vollpruefung = false
-	if p := ErgebnisPruefen(context.Background(), quelle, video, e, nil); !p.Bestanden {
+	if p := ErgebnisPruefen(context.Background(), quelle, video, video, e, nil); !p.Bestanden {
 		t.Errorf("vollpruefung=nein: die Kette ist gescheitert (%s)", p.ErsterFehler())
 	}
 
 	e.Vollpruefung = true
-	p := ErgebnisPruefen(context.Background(), quelle, video, e, nil)
+	p := ErgebnisPruefen(context.Background(), quelle, video, video, e, nil)
 	if p.Bestanden {
 		t.Fatal("vollpruefung=ja: die Dekodierpruefung wurde gar nicht versucht")
 	}

@@ -179,7 +179,7 @@ func TestLaufBilanzZaehlt(t *testing.T) {
 
 func TestNurUmpackenGruende(t *testing.T) {
 	faelle := map[Uebersprungen]bool{
-		SchonAV1: true, SchonSchlank: true, KleineAufloesung: true,
+		SchonAV1: true, SchonSchlank: true, KleineAufloesung: true, Halbbilder: true, DolbyVision: false,
 		ErgebnisDa: false, ZuKurz: false, ImOriginalOrdner: false, NichtMehrDa: false, NichtUebersprungen: false,
 	}
 	for grund, erwartet := range faelle {

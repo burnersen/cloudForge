@@ -279,7 +279,7 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 	if err := Kodieren(ctx, auftrag, e, info.DauerSek, nil); err != nil {
 		t.Fatalf("Umwandeln nach MP4: %v", err)
 	}
-	if p := ErgebnisPruefen(ctx, info, ergebnis, e, nil); !p.Bestanden {
+	if p := ErgebnisPruefen(ctx, info, quelle, ergebnis, e, nil); !p.Bestanden {
 		t.Errorf("Pruefkette fuer MP4 gescheitert: %s", p.ErsterFehler())
 	}
 	if kennung := abfragen(ergebnis, "-select_streams", "v:0", "-show_entries", "stream=codec_tag_string"); kennung != "av01" {

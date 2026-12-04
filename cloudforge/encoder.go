@@ -54,6 +54,17 @@ const (
 	untertitelSRT     = "srt"
 )
 
+// zeitbasisDerQuelle (seit 0.23.0): Der Encoder rechnet die Bildzeiten in
+// der Zeitbasis der Quelle statt im Raster der Bildrate, die ffmpeg geraten
+// hat. Ohne das warf ffmpeg bei variabler Bildrate stillschweigend Bilder weg,
+// sobald ein Abschnitt schneller lief als die geratene Rate — gemessen
+// 04.12.2026 mit ffmpeg 8.1: Handyvideo 30 fps mit 60-fps-Abschnitt 1800 statt
+// 1501 Bilder behalten, MKV mit variabler Bildrate 600 statt 553 (drop=47).
+// Das Ergebnis ruckelte, Spieldauer und Prüfkette sahen nichts. Mit der
+// Zeitbasis der Quelle blieben an 40 Testfällen (MKV/MP4, mit und ohne
+// Verkleinern, 1080i, HDR, gedreht, Zeitlupe) alle Bilder erhalten.
+const zeitbasisDerQuelle = "demux"
+
 // zielPixelFormat liefert das Pixelformat zur eingestellten Bittiefe.
 func zielPixelFormat(e Einstellungen) string {
 	if e.Bittiefe == 10 {
@@ -215,6 +226,7 @@ func EncodeArgumente(auftrag EncodeAuftrag, e Einstellungen) []string {
 		}
 		args = append(args, videoArgumente(auftrag.CRF, e, auftrag.MitFilmKorn)...)
 		args = append(args, auftrag.Farbangaben...)
+		args = append(args, "-enc_time_base:v", zeitbasisDerQuelle)
 	}
 	// Ton immer 1:1 (seit 0.14.0, Nutzerwunsch): ein zweites Mal
 	// verlustbehaftet zu kodieren kostet nur Qualität, und MKV nimmt jede

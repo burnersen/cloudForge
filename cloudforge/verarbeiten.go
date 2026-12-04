@@ -299,7 +299,7 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 
 	// 4. Prüfkette. Erst wenn sie vollständig besteht, geht es weiter.
 	anz.Schritt(schrittPruefen, schritteGesamt, "Pruefen")
-	pruefung := ErgebnisPruefen(ctx, info, lokalesErgebnis, e, anz.Stand)
+	pruefung := ErgebnisPruefen(ctx, info, lokaleQuelle, lokalesErgebnis, e, anz.Stand)
 	if ctx.Err() != nil {
 		return fehler("", ErrAbgebrochen)
 	}

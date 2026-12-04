@@ -237,7 +237,7 @@ func TestUmpackenMitEchtemFFmpeg(t *testing.T) {
 	if p := UmpackErgebnisPruefen(ctx, winzigeQuelle, ergebnis, e, nil); !p.Bestanden {
 		t.Errorf("Umpacken darf an der Grösse nicht scheitern: %s", p.ErsterFehler())
 	}
-	if p := ErgebnisPruefen(ctx, winzigeQuelle, ergebnis, e, nil); p.Bestanden {
+	if p := ErgebnisPruefen(ctx, winzigeQuelle, "", ergebnis, e, nil); p.Bestanden {
 		t.Error("beim Umwandeln muss ein grösseres Ergebnis durchfallen")
 	}
 	bildPruefsumme := func(pfad string) string {

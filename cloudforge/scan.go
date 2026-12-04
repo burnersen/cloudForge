@@ -85,6 +85,8 @@ const (
 	ZuKurz             Uebersprungen = "zu kurz zum Messen"
 	NichtMehrDa        Uebersprungen = "Datei ist nicht mehr da"
 	ImOriginalOrdner   Uebersprungen = "liegt im Ordner fuer Originale, wurde schon umgewandelt"
+	DolbyVision        Uebersprungen = "Dolby Vision - wird nicht angefasst, Original bleibt"
+	Halbbilder         Uebersprungen = "Halbbilder (interlaced) - umgewandelt bliebe das Bild verkaemmt"
 )
 
 // Kandidat ist eine gefundene Datei samt Urteil. Wohin das Ergebnis kommt,
@@ -103,9 +105,11 @@ func (k Kandidat) Lohnt() bool { return k.Grund == NichtUebersprungen && k.Fehle
 // NurUmpacken sagt, ob die Datei statt umgewandelt nur verlustfrei
 // umgepackt wird (seit 0.11.0, wie NVENCForge): Sie ist schon AV1, ihre
 // Bitrate liegt so tief, dass ein Umwandeln nichts mehr herausholt, oder sie
-// ist kleiner als 720p (seit 0.12.0).
+// ist kleiner als 720p (seit 0.12.0), oder sie besteht aus Halbbildern
+// (seit 0.23.0, siehe VideoInfo.Halbbilder).
 func (k Kandidat) NurUmpacken() bool {
-	return k.Fehler == nil && (k.Grund == SchonAV1 || k.Grund == SchonSchlank || k.Grund == KleineAufloesung)
+	return k.Fehler == nil && (k.Grund == SchonAV1 || k.Grund == SchonSchlank ||
+		k.Grund == KleineAufloesung || k.Grund == Halbbilder)
 }
 
 // Unter 720p wird nie umgewandelt, nur verlustfrei umgepackt (seit 0.12.0,
@@ -302,6 +306,12 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 		k.Grund = ErgebnisDa
 		return k
 	}
+	// Dolby Vision vor allem anderen: weder umwandeln noch umpacken, das
+	// Original bleibt, wie es ist (Nutzerwunsch 04.12.2026).
+	if info.DolbyVision {
+		k.Grund = DolbyVision
+		return k
+	}
 	if strings.EqualFold(info.VideoCodec, "av1") {
 		k.Grund = SchonAV1
 		return k
@@ -310,6 +320,10 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 	// kurzes kleines Video wird also umgepackt statt liegengelassen.
 	if unter720p(info.Breite, info.Hoehe) {
 		k.Grund = KleineAufloesung
+		return k
+	}
+	if info.Halbbilder {
+		k.Grund = Halbbilder
 		return k
 	}
 	if info.DauerSek < mindestDauerSek {

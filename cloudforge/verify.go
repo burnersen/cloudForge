@@ -11,7 +11,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
+	"os/exec"
 	"strings"
+	"time"
 )
 
 // Wie weit die Spieldauer abweichen darf.
@@ -63,12 +66,13 @@ func (p PruefErgebnis) ErsterFehler() string {
 	return ""
 }
 
-// ErgebnisPruefen geht die ganze Kette durch. quelle und ergebnis sind
-// lokale Pfade; die Cloud wird hier nicht angefasst. melde bekommt den
-// Fortschritt der längsten Prüfung, des vollständigen Dekodierens — die
-// läuft nur mit vollpruefung=ja.
-func ErgebnisPruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string, e Einstellungen, melde Rueckmeldung) PruefErgebnis {
-	return kettePruefen(ctx, quelle, ergebnisPfad, e, melde, true)
+// ErgebnisPruefen geht die ganze Kette durch. lokaleQuelle und ergebnisPfad
+// sind lokale Pfade; die Cloud wird hier nicht angefasst (quelle.Pfad zeigt in
+// die Cloud und wird deshalb nicht gelesen). melde bekommt den Fortschritt der
+// längsten Prüfung, des vollständigen Dekodierens — die läuft nur mit
+// vollpruefung=ja.
+func ErgebnisPruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisPfad string, e Einstellungen, melde Rueckmeldung) PruefErgebnis {
+	return kettePruefen(ctx, quelle, lokaleQuelle, ergebnisPfad, e, melde, true)
 }
 
 // UmpackErgebnisPruefen prüft ein umgepacktes Ergebnis mit derselben Kette —
@@ -77,10 +81,13 @@ func ErgebnisPruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string,
 // Ergebnis darf deshalb ein wenig grösser sein (NVENCForge behält es dann
 // ebenfalls).
 func UmpackErgebnisPruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string, e Einstellungen, melde Rueckmeldung) PruefErgebnis {
-	return kettePruefen(ctx, quelle, ergebnisPfad, e, melde, false)
+	return kettePruefen(ctx, quelle, "", ergebnisPfad, e, melde, false)
 }
 
-func kettePruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string, e Einstellungen, melde Rueckmeldung, mussKleinerSein bool) PruefErgebnis {
+// kettePruefen: Ist lokaleQuelle gesetzt (nur beim Umwandeln), wird zusätzlich
+// die Bildanzahl verglichen. Beim Umpacken wird jedes Paket 1:1 kopiert, dort
+// kann kein Bild verloren gehen.
+func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisPfad string, e Einstellungen, melde Rueckmeldung, mussKleinerSein bool) PruefErgebnis {
 	ergebnis := PruefErgebnis{Bestanden: true}
 
 	pruefe := func(name string, bestanden bool, befund string) {
@@ -145,6 +152,38 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string, e 
 	}
 	pruefe("Untertitel vollstaendig", true, fmt.Sprintf("%d Spuren", len(neu.UntertitelCodecs)))
 
+	// Bildanzahl (seit 0.23.0): Die Spieldauer allein reicht nicht — sie ist
+	// die der längsten Spur, und der Ton wird 1:1 kopiert. Fehlen Bilder im
+	// Film, bleibt sie trotzdem gleich (so geschehen bis 0.22.1 bei variabler
+	// Bildrate, siehe zeitbasisDerQuelle).
+	if lokaleQuelle != "" {
+		vorher, err := BilderZaehlen(ctx, e.FFprobePfad, lokaleQuelle)
+		if err == nil {
+			var nachher int
+			nachher, err = BilderZaehlen(ctx, e.FFprobePfad, ergebnisPfad)
+			if err == nil {
+				diff, erlaubt := vorher-nachher, bilderToleranzFuer(vorher)
+				if diff < 0 {
+					diff = -diff
+				}
+				if diff > erlaubt {
+					pruefe("Bilder vollstaendig", false,
+						fmt.Sprintf("Quelle %d Bilder, Ergebnis %d - %d Unterschied, erlaubt sind %d", vorher, nachher, diff, erlaubt))
+					return ergebnis
+				}
+				pruefe("Bilder vollstaendig", true, fmt.Sprintf("%d von %d Bildern", nachher, vorher))
+			}
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				pruefe("Bilder vollstaendig", false, ErrAbgebrochen.Error())
+				return ergebnis
+			}
+			pruefe("Bilder vollstaendig", false, "Bilder nicht zaehlbar: "+err.Error())
+			return ergebnis
+		}
+	}
+
 	// 4. Die teuerste Prüfung: lässt sich die Datei von vorn bis hinten
 	// fehlerfrei dekodieren? Sie findet seltene Schäden mitten im Bild, die
 	// Größe, Spieldauer und Spuren nicht verraten. Weil sie gemessen 23-27
@@ -160,6 +199,55 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, ergebnisPfad string, e 
 	pruefe("Vollstaendig abspielbar", true, "ohne Fehler durchgelaufen")
 
 	return ergebnis
+}
+
+// Wie viele Bilder dürfen fehlen? Am Anfang mancher Quellen stehen Bilder,
+// die sich nicht dekodieren lassen (TV-Aufnahme beginnt mitten in einer
+// Bildgruppe) — die kann auch das Ergebnis nicht haben. Dafür gibt es einen
+// festen Sockel; bei langen Filmen wächst die Toleranz wie die der
+// Spieldauer mit (0,5 %). Der Fehler, gegen den die Prüfung schützt, war viel
+// grösser: 8 bis 17 % der Bilder (zeitbasisDerQuelle).
+const bilderToleranzMindestens = 100
+
+func bilderToleranzFuer(bilder int) int {
+	return max(bilderToleranzMindestens, int(math.Round(float64(bilder)*dauerToleranzAnteil)))
+}
+
+// bilderZeitlimit: Gezählt werden nur die Pakete, ohne zu dekodieren — das
+// dauert auf der lokalen Platte Sekunden. Das Limit ist nur ein Netz.
+const bilderZeitlimit = 15 * time.Minute
+
+// BilderZaehlen zählt die Bilder der ersten Filmspur, ohne sie zu dekodieren.
+// Pakete, die die Datei nur ausblendet (Kennzeichen D, versteckter Vorlauf
+// einer geschnittenen MP4, siehe VorlaufVersteckt), zählen nicht mit: Auch
+// beim Umwandeln fallen sie weg.
+func BilderZaehlen(ctx context.Context, ffprobePfad, pfad string) (int, error) {
+	ctx, abbrechen := context.WithTimeout(ctx, bilderZeitlimit)
+	defer abbrechen()
+	befehl := exec.CommandContext(ctx, ffprobePfad,
+		"-v", "error",
+		"-select_streams", ersteFilmspurAuswahl,
+		"-show_entries", "packet=flags",
+		"-of", "csv=p=0",
+		pfad,
+	)
+	ausgabe, err := befehl.Output()
+	if err != nil {
+		return 0, fmt.Errorf("ffprobe fehlgeschlagen: %w", fehlerText(err))
+	}
+	return bilderInFlags(string(ausgabe)), nil
+}
+
+// bilderInFlags zählt die Pakete ohne Kennzeichen D (siehe vorlaufInFlags).
+func bilderInFlags(ausgabe string) int {
+	anzahl := 0
+	for _, zeile := range strings.Split(ausgabe, "\n") {
+		zeile = strings.TrimSpace(zeile)
+		if zeile != "" && !strings.Contains(zeile, "D") {
+			anzahl++
+		}
+	}
+	return anzahl
 }
 
 // VollstaendigDekodierbar liest die Datei einmal komplett durch und meldet

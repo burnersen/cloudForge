@@ -70,6 +70,20 @@ type VideoInfo struct {
 	// Anhaenge zählt eingebettete Dateien (in MKV meist Schriften für
 	// gestaltete Untertitel). MP4 kann keine aufnehmen (container.go).
 	Anhaenge int
+
+	// Halbbilder: Die Filmspur ist im Zeilensprungverfahren aufgenommen
+	// (interlaced, etwa 1080i aus HD-TV-Aufnahmen oder AVCHD-Camcordern).
+	// AV1 kennt keine Halbbilder — umgewandelt bliebe das Bild verkämmt und
+	// als "progressiv" markiert, kein Player glättet es dann noch (gemessen
+	// 04.12.2026). Solche Dateien werden seit 0.23.0 nur umgepackt (scan.go).
+	Halbbilder bool
+
+	// DolbyVisionProfil ist das Dolby-Vision-Profil der Filmspur, 0 = keins.
+	// Ohne die Dolby-Vision-Zusatzdaten zeigt etwa Profil 5 falsche Farben,
+	// und AV1 mit Dolby Vision spielt kaum ein Gerät. Solche Dateien werden
+	// seit 0.23.0 übersprungen (Nutzerwunsch 04.12.2026).
+	DolbyVision       bool
+	DolbyVisionProfil int
 }
 
 // GesamtBitrateKbps ist die Bitrate der ganzen Datei.
@@ -93,19 +107,28 @@ type probeAusgabe struct {
 }
 
 type probeStream struct {
-	Index        int               `json:"index"`
-	CodecType    string            `json:"codec_type"`
-	CodecName    string            `json:"codec_name"`
-	Width        int               `json:"width"`
-	Height       int               `json:"height"`
-	Channels     int               `json:"channels"`
-	BitRate      string            `json:"bit_rate"`
-	AvgFrameRate string            `json:"avg_frame_rate"`
-	ColorPrim    string            `json:"color_primaries"`
-	ColorTrc     string            `json:"color_transfer"`
-	ColorSpace   string            `json:"color_space"`
-	ColorRange   string            `json:"color_range"`
-	Tags         map[string]string `json:"tags"`
+	Index        int                `json:"index"`
+	CodecType    string             `json:"codec_type"`
+	CodecName    string             `json:"codec_name"`
+	Width        int                `json:"width"`
+	Height       int                `json:"height"`
+	Channels     int                `json:"channels"`
+	BitRate      string             `json:"bit_rate"`
+	AvgFrameRate string             `json:"avg_frame_rate"`
+	ColorPrim    string             `json:"color_primaries"`
+	ColorTrc     string             `json:"color_transfer"`
+	ColorSpace   string             `json:"color_space"`
+	ColorRange   string             `json:"color_range"`
+	FieldOrder   string             `json:"field_order"`
+	SideDataList []probeSeitendaten `json:"side_data_list"`
+	Tags         map[string]string  `json:"tags"`
+}
+
+// probeSeitendaten ist ein Eintrag aus side_data_list einer Spur. Gebraucht
+// wird nur der Eintrag "DOVI configuration record" (Dolby Vision).
+type probeSeitendaten struct {
+	Typ       string `json:"side_data_type"`
+	DVProfile int    `json:"dv_profile"`
 }
 
 type probeFormat struct {
@@ -217,6 +240,8 @@ func ausProbe(dateiPfad string, roh probeAusgabe) (VideoInfo, error) {
 			info.FPS = bildrateLesen(s.AvgFrameRate)
 			info.FarbPrimaer, info.FarbKurve = s.ColorPrim, s.ColorTrc
 			info.FarbMatrix, info.FarbBereich = s.ColorSpace, s.ColorRange
+			info.Halbbilder = halbbilderLaut(s.FieldOrder)
+			info.DolbyVision, info.DolbyVisionProfil = dolbyVisionLaut(s.SideDataList)
 			if bps, err := strconv.Atoi(s.BitRate); err == nil && bps > 0 {
 				info.VideoBitrateKbps = bps / 1000
 			}
@@ -277,6 +302,27 @@ func videoBitrateSchaetzen(info VideoInfo) int {
 		return gesamt // Tonschätzung war zu hoch, lieber die Gesamtbitrate melden
 	}
 	return geschaetzt
+}
+
+// halbbilderLaut wertet field_order von ffprobe aus: tt, bb, tb und bt sind
+// Halbbilder, "progressive", "unknown" und leer nicht.
+func halbbilderLaut(feldReihenfolge string) bool {
+	switch strings.ToLower(strings.TrimSpace(feldReihenfolge)) {
+	case "tt", "bb", "tb", "bt":
+		return true
+	}
+	return false
+}
+
+// dolbyVisionLaut sucht in den Seitendaten einer Spur die
+// Dolby-Vision-Kennung ("DOVI configuration record").
+func dolbyVisionLaut(seitendaten []probeSeitendaten) (bool, int) {
+	for _, d := range seitendaten {
+		if strings.Contains(strings.ToLower(d.Typ), "dovi") || strings.Contains(strings.ToLower(d.Typ), "dolby vision") {
+			return true, d.DVProfile
+		}
+	}
+	return false, 0
 }
 
 // bildrateLesen wertet "50/1" oder "30000/1001" aus.
