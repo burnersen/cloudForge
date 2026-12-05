@@ -77,12 +77,21 @@ func (l *laufBilanz) dazu(pfad string, ergebnis DateiErgebnis) {
 	}
 }
 
+// gespartText: "4 MB gespart" oder, wenn Ergebnisse grösser wurden (AV1
+// nach H.265), "4 MB mehr belegt" statt "-4 MB gespart".
+func gespartText(bytes int64) string {
+	if bytes < 0 {
+		return groesseText(-bytes) + " mehr belegt"
+	}
+	return groesseText(bytes) + " gespart"
+}
+
 // zeigen gibt die Bilanz des Laufs aus.
 func (l laufBilanz) zeigen(anz *Anzeige) {
 	anz.Zeile(strings.Repeat("=", 78))
 	anz.Zeile("Dieser Lauf:   %d umgewandelt, %d umgepackt, %d uebersprungen, %d mit Fehler",
 		l.umgewandelt, l.umgepackt, l.uebersprungen, l.fehler)
-	anz.Zeile("               %s gespart in %s", groesseText(l.gespartBytes), uhrText(l.rechenzeit))
+	anz.Zeile("               %s in %s", gespartText(l.gespartBytes), uhrText(l.rechenzeit))
 	if len(l.fehlerListe) > 0 {
 		anz.Zeile("")
 		anz.Zeile("Nicht geschafft (Original unangetastet, beim naechsten Lauf wieder dran):")
@@ -98,8 +107,8 @@ func gesamtBilanzZeigen(anz *Anzeige, zustand *Zustand) {
 	if zustand == nil || zustand.GesamtDateien == 0 {
 		return
 	}
-	anz.Zeile("Gesamtbilanz:  %s gespart in %s (%d Dateien)",
-		groesseText(zustand.GesamtGespartBytes),
+	anz.Zeile("Gesamtbilanz:  %s in %s (%d Dateien)",
+		gespartText(zustand.GesamtGespartBytes),
 		uhrText(time.Duration(zustand.GesamtRechenSek*float64(time.Second))),
 		zustand.GesamtDateien)
 }

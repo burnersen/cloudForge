@@ -249,3 +249,12 @@ func TestAenderungText(t *testing.T) {
 		}
 	}
 }
+
+func TestGespartText(t *testing.T) {
+	if text := gespartText(-4 << 20); !strings.HasSuffix(text, "mehr belegt") || strings.Contains(text, "-") {
+		t.Errorf("negativ: %q", text)
+	}
+	if text := gespartText(4 << 20); !strings.HasSuffix(text, "gespart") {
+		t.Errorf("positiv: %q", text)
+	}
+}
