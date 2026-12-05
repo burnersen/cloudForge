@@ -2,106 +2,108 @@
 
 # ☁️ CloudForge
 
-### Videos aus der Cloud platzsparend nach AV1 umwandeln – auf einem Linux-Server, ganz ohne Grafikkarte.
+**English** · [Deutsch](README.de.md)
 
-**Videos auf ein Schreibtisch-Symbol ziehen – CloudForge misst die Qualität, wandelt um, prüft das Ergebnis und legt es ordentlich ab.**
-Das Original wird erst angefasst, wenn das Ergebnis fertig, geprüft und sicher in der Cloud liegt.
+### Shrink the videos in your cloud to H.265 or AV1 – on a Linux server, no graphics card needed.
 
-*⚙️ Das Linux-Gegenstück zu [NVENCForge](https://github.com/burnersen/NVENCForge): gleiche Idee, gleiche Ordner-Logik, gleiche Art von Einstellungsdatei – nur rechnet hier der Prozessor mit SVT-AV1 statt der Grafikkarte mit NVENC.*
+**Drag videos onto a desktop icon – CloudForge measures the quality, converts, checks the result and files it neatly.**
+The original is only touched once the result is finished, checked and safely back in the cloud.
+
+*⚙️ The Linux counterpart of [NVENCForge](https://github.com/burnersen/NVENCForge): same idea, same folder logic, same kind of settings file – only here the processor does the work with x265 or SVT-AV1 instead of the graphics card with NVENC.*
 
 [![CI](https://github.com/burnersen/cloudForge/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/cloudForge/actions/workflows/ci.yml)
-[![Linux x86_64 | ARM64](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-voraussetzungen)
-[![AV1 mit SVT-AV1](https://img.shields.io/badge/AV1-SVT--AV1-6E4C9E)](#-so-arbeitet-cloudforge)
-[![Erprobt mit pCloud Drive](https://img.shields.io/badge/Cloud-pCloud%20Drive-17BED0)](#-voraussetzungen)
-[![Geschrieben in Go](https://img.shields.io/badge/Geschrieben%20in-Go-00ADD8?logo=go)](#-selbst-bauen)
-[![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-blue)](#-lizenz)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Unterst%C3%BCtzen-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
+[![Linux x86_64 | ARM64](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-requirements)
+[![H.265 and AV1](https://img.shields.io/badge/H.265%20%7C%20AV1-x265%20%7C%20SVT--AV1-6E4C9E)](#-how-cloudforge-works)
+[![Tested with pCloud Drive](https://img.shields.io/badge/Cloud-pCloud%20Drive-17BED0)](#-requirements)
+[![Written in Go](https://img.shields.io/badge/Written%20in-Go-00ADD8?logo=go)](#-building-it-yourself)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
-**[⬇️ Neueste Fassung herunterladen](https://github.com/burnersen/cloudForge/releases/latest)** · **[📖 Ausführliche Anleitung](CloudForge-Installer/ANLEITUNG.txt)** · **[🌐 Webseite](https://tech.burnersen.de/tools/cloudforge/)** · **[☕ Kaffee spendieren](https://ko-fi.com/burnersen)**
+**[⬇️ Download the latest release](https://github.com/burnersen/cloudForge/releases/latest)** · **[📖 Full guide (German)](CloudForge-Installer/ANLEITUNG.txt)** · **[🌐 Website](https://tech.burnersen.de/en/tools/cloudforge-en/)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
 
-<sub>🇬🇧 In English: [tech.burnersen.de/en/tools/cloudforge-en](https://tech.burnersen.de/en/tools/cloudforge-en/)</sub>
-
-*Kostenlos für alle, privat wie beruflich – freie Software unter der [GPLv3](#-lizenz), Quelltext offen.*
+*Free for everyone, private and commercial – free software under the [GPLv3](#-license), open source.*
 
 </div>
 
-> 💜 **Nutzt du CloudForge und es gefällt dir?** Ein ⭐ auf GitHub ist die einfachste Art, mir das zu sagen, und es bringt mehr, als man denkt: Sterne sind der sichtbare Beweis, dass ein Projekt gute Arbeit leistet, und darüber finden andere kleine Projekte wie dieses überhaupt erst Leute. Oder [erzähl mir, wofür du es nutzt](https://github.com/burnersen/cloudForge/issues/new), ich lese jede Nachricht. Danke, dass du da bist!
+> 💜 **Do you use CloudForge and like it?** A ⭐ on GitHub is the easiest way to tell me, and it does more than you would think: stars are the visible proof that a project does good work, and they are how small projects like this one get found at all. Or [tell me what you use it for](https://github.com/burnersen/cloudForge/issues/new), I read every message. Thanks for being here!
 
 ---
 
-**📑 Inhalt**
+**📑 Contents**
 
-- [Was CloudForge macht](#-was-cloudforge-macht)
-- [So arbeitet CloudForge](#-so-arbeitet-cloudforge)
-- [Voraussetzungen](#-voraussetzungen)
-- [Einrichten](#-einrichten)
-- [Benutzen](#-benutzen)
-- [Einstellungen](#-einstellungen)
-- [Sicherheit für deine Originale](#-sicherheit-für-deine-originale)
-- [Selbst bauen](#-selbst-bauen)
-- [Aufbau des Quelltexts](#-aufbau-des-quelltexts)
-- [Lizenz](#-lizenz)
+- [What CloudForge does](#-what-cloudforge-does)
+- [How CloudForge works](#-how-cloudforge-works)
+- [Requirements](#-requirements)
+- [Installing](#-installing)
+- [Using it](#-using-it)
+- [Settings](#-settings)
+- [How CloudForge protects your originals](#-how-cloudforge-protects-your-originals)
+- [Building it yourself](#-building-it-yourself)
+- [Source layout](#-source-layout)
+- [License](#-license)
 
 ---
 
-> ⚠️ **Vorher lesen:** CloudForge ist kostenlose Hobby-Software ohne jede Gewähr, die Nutzung erfolgt auf eigene Gefahr. Umwandeln kostet immer etwas Qualität: von allem, was unersetzlich ist, vorher eine unabhängige Sicherung machen. Mehr im Haftungsausschluss am Ende.
+> ⚠️ **Read first:** CloudForge is free hobby software without any warranty, use it at your own risk. Converting always costs some quality: make an independent backup of anything irreplaceable first. More in the disclaimer at the end.
 
-## ✨ Was CloudForge macht
+## ✨ What CloudForge does
 
-CloudForge ist für große Video-Sammlungen in einem Cloud-Speicher gedacht, der auf einem Linux-Server als Ordner eingebunden ist (gebaut und erprobt mit **pCloud Drive**). Es wandelt die Videos in das platzsparende Format **AV1** um und misst dabei für jede Datei selbst nach, wie stark es komprimieren darf, damit das Bild gut bleibt. Das Ergebnis ist meistens nur noch halb so groß oder kleiner.
+CloudForge is made for large video collections in a cloud storage that is mounted as a folder on a Linux server (built and tested with **pCloud Drive**). It converts the videos to the space-saving format **H.265** (HEVC, the default) or **AV1**, and for every file it measures how hard it may compress while the picture stays good. The result is usually half the size or less.
 
-Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Schreibtisch-Symbol ziehen, fertig.
+No terminal needed: drag files or whole folders onto a desktop icon, done.
 
-- **Auto-CQ mit VMAF** – an mehreren Stellen jedes Films wird probeweise umgewandelt und mit dem Original verglichen. Gewählt wird die kleinste Datei, die das Qualitätsziel noch hält. Videos unter 1080p werden dafür auf 1080p vergrößert gemessen – so, wie sie im Vollbild aussehen.
-- **Lohnt sich nicht? Dann nur umpacken** – ist eine Datei schon AV1, kleiner als 720p, aus Halbbildern (interlaced, etwa 1080i aus TV-Aufnahmen), schon sehr schlank oder würde sie kaum kleiner, wird sie verlustfrei umgepackt. Das Bild bleibt bitgleich.
-- **Dolby Vision bleibt unangetastet** – solche Dateien überspringt CloudForge ganz, das Original bleibt, wie es ist.
-- **MP4 oder MKV** – ab Werk MP4, das iPhone und andere Apple-Geräte ohne Zusatz-App abspielen; MKV nur, wenn etwas nicht in MP4 passt, oder auf Knopfdruck für alles. Das Bild bleibt AV1, der Ton 1:1. Schon fertige MKV macht der Befehl `mkv2mp4` nachträglich verlustfrei zu MP4.
-- **Prüfkette** – Größe, Spieldauer, Bildanzahl, Ton- und Untertitelspuren werden mit dem Original verglichen; auf Wunsch wird jedes Ergebnis komplett durchgelesen.
-- **Abbrechen ist vorgesehen**: Fenster zu oder Strg+C, Halbfertiges wird weggeräumt, das Original fasst CloudForge dabei nicht an, Fertiges bleibt fertig.
-- **Nächste Datei vorab holen** – während ein Film umgewandelt wird, kommt der nächste schon aus der Cloud (spart etwa 3 Minuten je Film).
-- **Übersicht wie bei NVENCForge** – Fortschritt, Tempo, Restzeit und erwartete Größe; die Zeitschätzung lernt aus den letzten Filmen.
-- **Automatik und Zeitplan** – einen festen Ordner abarbeiten, auf Wunsch alle 30 Minuten von selbst, ganz ohne Fenster.
-- **Bilanz und Protokoll** – was dieser Lauf und alle Läufe zusammen gespart haben; ein Protokoll je Tag.
-- **Du hast Vorrang** – ffmpeg rechnet und liest nur, wenn sonst niemand etwas braucht, auch gegenüber einer RDP- oder SSH-Sitzung. Arbeitest du am Rechner, tritt CloudForge zurück (gemessen: unter 5 % statt fast alle Kerne); machst du nichts, rechnet es mit voller Kraft. Ganz ohne root.
+- **Auto-CQ with VMAF** – several spots of every film are converted as a trial and compared with the original. CloudForge picks the smallest file that still meets the quality target. Videos below 1080p are measured scaled up to 1080p, the way they look full screen.
+- **H.265 or AV1** – H.265 by default: Apple TV 4K, iPhone, Mac, Infuse and AirPlay play it directly. AV1 is about 10 % smaller at the same quality and faster to compute (measured on a 1080p test clip), but does not play everywhere (the Apple TV 4K, for example, only plays the sound). Switching takes one click, see [Using it](#-using-it).
+- **AV1 to H.265 afterwards** – the command `av1nachhevc` converts AV1 videos you already have in a folder to H.265. The picture gets at most 20 % bigger than the AV1 (adjustable). Measured on a 1080p test clip: 3 % bigger, VMAF mean 94.5 against the AV1, converted at 1.5 times real time.
+- **Not worth it? Then only remux** – if a file is already AV1 with `codec=av1`, smaller than 720p, interlaced (such as 1080i TV recordings), already very lean, or would hardly get smaller, it is remuxed without loss. The picture stays bit-identical.
+- **Dolby Vision becomes HDR10** – profiles 7 and 8 carry an HDR10 base layer, so they become an HDR10 video (with a line in the log). Profile 5 has none; such files are skipped and the original stays as it is.
+- **MP4 or MKV** – MP4 by default, which iPhone and other Apple devices play without an extra app (H.265 with the `hvc1` tag Apple requires); MKV on request. The first audio track is always AAC, so every device has sound; the original tracks follow, as far as the container takes them (in MP4, DTS and TrueHD become AAC). The command `mkv2mp4` turns finished MKV files into MP4 later, with a bit-identical picture.
+- **Check chain** – size, duration, frame count, video format, audio and subtitle tracks are compared with the original; on request every result is read completely.
+- **Cancelling is expected**: close the window or press Ctrl+C, half-done work is cleaned up, CloudForge does not touch the original, finished work stays finished.
+- **Fetch the next file ahead** – while one film is converted, the next one is already coming from the cloud (saves about 3 minutes per film).
+- **Overview like NVENCForge** – progress, speed, time left and expected size; the time estimate learns from the last films.
+- **Automatic mode and schedule** – work through a fixed folder, on request every 30 minutes on its own, without any window.
+- **Balance and log** – what this run and all runs together have saved; one log per day.
+- **You come first** – ffmpeg only computes and reads when nothing else needs the machine, also against an RDP or SSH session. When you work on the computer, CloudForge steps back (measured: below 5 % instead of almost all cores); when you do nothing, it runs at full power. No root needed.
 
-## 🔄 So arbeitet CloudForge
+## 🔄 How CloudForge works
 
-Jede Datei durchläuft fünf Schritte:
+Every file goes through five steps:
 
-| Schritt | Was passiert |
+| Step | What happens |
 |---|---|
-| **1. Datei holen** | Kopie aus dem Cloud-Ordner auf die lokale Platte. Auf dem Cloud-Ordner selbst wird nie gerechnet. Kommt dabei 10 Minuten lang kein einziges Byte an (Cloud hängt), gibt CloudForge diese Datei auf und macht mit der nächsten weiter, statt ewig zu warten. |
-| **2. Qualität messen** | Kurze Stücke an 5 Stellen des Films werden probeweise umgewandelt und per **VMAF** (ein Maß für die Bildqualität, 100 = wie das Original) verglichen. Gewählt wird der höchste **CRF** (Kompressionsstufe), der das Ziel mindestens hält – ab Werk ein 5-%-Perzentil von 92 (95 % der gemessenen Bilder erreichen mindestens VMAF 92) und zugleich ein Mittelwert von mindestens 95. Danach steht auch fest, wie groß das Ergebnis etwa wird; spart es zu wenig, wird die Datei nur umgepackt. Liegt die Vorhersage knapp an der Schwelle, prüft eine Größenprobe an 20 Stellen über den ganzen Film nach, bevor umgewandelt wird. |
-| **3. Umwandeln** | SVT-AV1, ab Werk preset 9 und 10 Bit (gegen Streifen in Farbverläufen). Ton, Untertitel, Kapitel und Anhänge (etwa Schriften) werden 1:1 übernommen. Einzige Ausnahme: MP4-Textuntertitel kann MKV nicht aufnehmen, sie kommen als SRT an (gleicher Text, gleiche Zeiten). Ein eingebettetes Vorschaubild entfällt. Mit `container=mp4` kommen Textuntertitel ins MP4-Textformat; was MP4 nicht verlustfrei aufnimmt (etwa DTS-Ton, Bild-Untertitel, Schrift-Anhänge), bleibt in dieser einen Datei MKV, der Grund steht im Protokoll. Auf Wunsch wird dabei verkleinert (`maxAufloesung`, etwa 4K auf 1080p); die Farbangaben der Quelle – auch HDR – gehen unverändert mit. |
-| **4. Prüfen** | Das Ergebnis wird gegen das Original geprüft: Größe, Spieldauer, Anzahl der Bilder, alle Spuren. |
-| **5. Ergebnis ablegen** | Hochladen unter einem Zwischennamen – unter seinem richtigen Namen erscheint das Ergebnis erst, wenn es vollständig da ist. Erst dann wandert das Original nach `originals/`. |
+| **1. Fetch the file** | Copy from the cloud folder to the local disk. CloudForge never computes on the cloud folder itself. If not a single byte arrives for 10 minutes (the cloud hangs), CloudForge gives up on this file and moves on to the next instead of waiting forever. |
+| **2. Measure quality** | Short pieces at 5 spots of the film are converted as a trial and compared with **VMAF** (a measure of picture quality, 100 = like the original). CloudForge picks the highest **CRF** (compression level) that still meets the target – by default a 5 % percentile of 92 (95 % of the measured frames reach at least VMAF 92) and at the same time a mean of at least 95. After that, the size of the result is roughly known; if it saves too little, the file is only remuxed. If the prediction is close to the threshold, a size probe at 20 spots across the whole film checks again before converting. |
+| **3. Convert** | H.265 with x265 (by default preset `superfast`, Main10) or AV1 with SVT-AV1 (preset 9), both 10 bit against banding in gradients, a keyframe every 2 seconds (for seeking and streaming). HDR10 keeps its colour information including mastering display and MaxCLL. Audio: an AAC track first (stereo 192 kbit/s, 5.1 at 384 kbit/s), the originals behind it. Text subtitles go into MP4 as `mov_text` with a three-letter language code; picture subtitles (PGS, VobSub) and font attachments do not fit into MP4 and are dropped there, which the log says. In MKV, subtitles, chapters and attachments stay. On request the picture is scaled down (`maxAufloesung`, such as 4K to 1080p). |
+| **4. Check** | The result is checked against the original: size, duration, frame count, video format (for H.265 in MP4 also the `hvc1` tag), all tracks. |
+| **5. File the result** | Upload under a temporary name – the result only appears under its real name once it is complete. Only then does the original move to `originals/`. |
 
-Danach sieht der Ordner so aus:
+Afterwards the folder looks like this:
 
 ```text
-Daten/
+Data/
 ├── output/
-│   └── Film.av1.mkv      das neue, kleine Video
+│   └── Film.h265.mp4     the new, small video
 └── originals/
-    └── Film.mp4          dein Original, unverändert
+    └── Film.mp4          your original, unchanged
 ```
 
-Nur umgepackte Dateien heißen nach ihrem alten Format, zum Beispiel `Film.h264.mkv`. Mit `container=mp4` enden die Namen auf `.mp4`, etwa `Film.av1.mp4`.
+The name says what is inside: `Film.h265.mp4`, with AV1 `Film.av1.mp4`, with MKV ending in `.mkv`. Remuxed files are named after their video format, for example `Film.h264.mp4`. A name never shows a history: when `Film.av1.mp4` is converted to H.265, the result is `Film.h265.mp4`, not `Film.av1.h265.mp4`.
 
-Der Name des Ergebnisses wird dabei aufgeräumt wie in NVENCForge: Leer- und Sonderzeichen werden zu Punkten, Angaben wie `720p` stehen am Ende. Aus `Mein Film (2020) [1080p].mp4` wird `Mein.Film.2020.1080p.av1.mkv`. Das Original behält seinen Namen.
+The name of the result is tidied up like in NVENCForge: spaces and special characters become dots, details like `720p` go to the end. `My Film (2020) [1080p].mkv` becomes `My.Film.2020.1080p.h265.mp4`. The original keeps its name.
 
-## 📋 Voraussetzungen
+## 📋 Requirements
 
-- **Linux** auf x86_64 (normale PCs und Server) oder aarch64 (ARM). Die ARM-Fassung wird mitgebaut, ist aber noch nicht auf echter ARM-Hardware erprobt.
-- Ein Cloud-Speicher, der als Ordner eingebunden ist – erprobt mit **pCloud Drive**. Ein ganz normaler Ordner funktioniert genauso.
-- Für die Schreibtisch-Symbole ein Desktop wie **XFCE** (dort erprobt). Ohne Desktop geht alles auch im Terminal.
-- `curl` oder `wget`, `tar` und `xz` für die Einrichtung. **Kein sudo, keine Paketinstallation:** ffmpeg (mit libvmaf und SVT-AV1) lädt das Einrichtungs-Skript selbst von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Das ffmpeg aus den Ubuntu-Paketquellen taugt nicht, ihm fehlt libvmaf.
-- **Geduld:** Ohne Grafikkarte ist AV1 echte Arbeit. Auf einem Server mit 8 Kernen (AMD EPYC) braucht eine Stunde Film etwa 35 Minuten (30 Bilder/s) bis knapp eine Stunde (50 Bilder/s).
-- Programm, Einstellungsdatei und Anleitung sind **deutsch**.
+- **Linux** on x86_64 (normal PCs and servers) or aarch64 (ARM). The ARM build is made, but not yet tried on real ARM hardware.
+- A cloud storage mounted as a folder – tested with **pCloud Drive**. A plain folder works just as well.
+- For the desktop icons a desktop like **XFCE** (tested there). Without a desktop everything works in the terminal too.
+- `curl` or `wget`, `tar` and `xz` for the setup. **No sudo, no package installation:** the setup script fetches ffmpeg (with libvmaf, x265 and SVT-AV1) itself from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). The ffmpeg from the Ubuntu repositories does not work, it lacks libvmaf.
+- **Patience:** without a graphics card this is real work. Measured on 4 cores with 1080p at 30 frames/s: H.265 (`superfast`) runs at 1.3 times real time (1.5 times with 8 bit), AV1 (preset 9) at 2.15 times. Add a few minutes per film for the quality measurement. If ffmpeg can use an Nvidia card, CloudForge takes it for H.265 by itself (NVENC).
+- The program, the settings file and the guide are in **German**.
 
-## 📦 Einrichten
+## 📦 Installing
 
-Im Terminal – als normaler Benutzer, **nicht** mit sudo:
+In the terminal – as a normal user, **not** with sudo:
 
 ```bash
 curl -LO https://github.com/burnersen/cloudForge/releases/latest/download/CloudForge-Installer.tar.gz
@@ -109,157 +111,167 @@ tar xzf CloudForge-Installer.tar.gz
 bash CloudForge-Installer/installieren.sh
 ```
 
-Ohne curl geht die erste Zeile genauso mit `wget` statt `curl -LO`.
+Without curl, the first line works the same with `wget` instead of `curl -LO`.
 
-Das Paket enthält das Einrichtungs-Skript, die Anleitung und das Programm für beide Rechnertypen; das Skript nimmt das passende. Es
+The package holds the setup script, the guide and the program for both machine types; the script takes the right one. It
 
-- kopiert CloudForge nach `~/cloudforge/` (eine vorhandene Fassung bleibt als `cloudforge.vorher` erhalten),
-- lädt ffmpeg und ffprobe nach `~/cloudforge/tools/` (rund 140 MB, bevorzugt Fassung 8.1, mit der die Qualitätswerte gemessen wurden),
-- legt die Einstellungsdatei `~/cloudforge/cloudforge.ini` und vier Schreibtisch-Symbole an (gleich als vertrauenswürdig markiert),
-- legt die Anleitung auf den Schreibtisch und macht `cloudforge` und `mkv2mp4` im Terminal aufrufbar.
+- copies CloudForge to `~/cloudforge/` (an existing version is kept as `cloudforge.vorher`),
+- fetches ffmpeg and ffprobe into `~/cloudforge/tools/` (about 140 MB, preferably version 8.1, which the quality values were measured with),
+- creates the settings file `~/cloudforge/cloudforge.ini` and four desktop icons (marked as trusted right away),
+- puts the guide on the desktop and makes `cloudforge`, `mkv2mp4` and `av1nachhevc` callable in the terminal.
 
-Mehrmals ausführen schadet nicht, die Einstellungen bleiben erhalten. **Aktualisieren** geht genauso. Was sich in welcher Fassung geändert hat, steht bei den [Releases](https://github.com/burnersen/cloudForge/releases).
+Running it several times does no harm, the settings are kept. **Updating** works the same way. What changed in which version is in the [releases](https://github.com/burnersen/cloudForge/releases).
 
-## 🚀 Benutzen
+## 🚀 Using it
 
-| Schreibtisch-Symbol | Wozu |
+| Desktop icon | What for |
 |---|---|
-| **CloudForge: Dateien umwandeln** | Videos oder ganze Ordner mit der Maus daraufziehen. Ein Fenster zeigt die Übersicht; am Ende steht, wo jede Datei liegt, und die Bilanz. |
-| **CloudForge: Automatik** | Arbeitet immer denselben Ordner ab. Beim ersten Mal fragt es, welcher Ordner das sein soll. |
-| **CloudForge: Protokoll ansehen** | Zeigt, was gerade passiert – auch wenn der Zeitplan ohne Fenster arbeitet. |
-| **CloudForge: MKV/MP4 umschalten** | Jeder Klick wechselt, ob Ergebnisse als MKV oder als MP4 (spielt auf dem iPhone) gespeichert werden; das Fenster sagt, was ab jetzt gilt. |
+| **CloudForge: Dateien umwandeln** | Drag videos or whole folders onto it. A window shows the overview; at the end it says where every file is, and the balance. |
+| **CloudForge: Automatik** | Always works through the same folder. The first time it asks which folder that is. |
+| **CloudForge: Protokoll ansehen** | Shows what is happening right now – also when the schedule runs without a window. |
+| **CloudForge: Ausgabe festlegen** | Asks one after the other: H.265 or AV1? MP4 or MKV? Enter alone keeps the current value. That then applies to all further runs. |
 
-Alles geht auch im Terminal:
+Everything works in the terminal too:
 
-| Aufruf | Wirkung |
+| Command | Effect |
 |---|---|
-| `cloudforge DATEI_ODER_ORDNER` | umwandeln |
-| `cloudforge -automatik` | den eingestellten Ordner abarbeiten |
-| `cloudforge -bericht ORDNER` | nur anzeigen, was zu tun wäre und wie viel Platz es bringt |
-| `cloudforge -analyse DATEI` | nur messen, welche Qualitätsstufe gewählt würde |
-| `cloudforge -zeitplan an` | alle 30 Minuten von selbst abarbeiten (`aus` schaltet es ab) |
-| `cloudforge -protokoll` | das Protokoll laufend ansehen |
-| `cloudforge -container mp4` | Ergebnisse ab jetzt als MP4 speichern (`mkv` zurück, `umschalten` wechselt) |
-| `mkv2mp4` | alle MKV im aktuellen Ordner verlustfrei nach MP4 umpacken, nach `output/` legen und die Originale löschen – erst nach Rückfrage und nur, wenn die MP4 geprüft am Ziel liegt. Was MP4 nicht aufnehmen kann, bleibt liegen. Läuft auch neben einem CloudForge-Lauf. |
-| `cloudforge -starter` | die Schreibtisch-Symbole neu anlegen |
-| `cloudforge -hilfe` | alle Möglichkeiten |
+| `cloudforge FILE_OR_FOLDER` | convert |
+| `cloudforge -automatik` | work through the configured folder |
+| `cloudforge -bericht FOLDER` | only show what would be done and how much space it saves |
+| `cloudforge -analyse FILE` | only measure which quality level would be chosen |
+| `cloudforge -zeitplan an` | work through it every 30 minutes on its own (`aus` turns it off) |
+| `cloudforge -protokoll` | follow the log |
+| `cloudforge -ausgabe` | ask for and set video format and container (like the icon) |
+| `cloudforge -codec hevc` | make H.265 from now on (`av1` for AV1, `umschalten` toggles) |
+| `cloudforge -container mp4` | save results as MP4 from now on (`mkv` back, `umschalten` toggles) |
+| `av1nachhevc` | convert all AV1 videos in the current folder to H.265 and put them next to it as `NAME.h265.mp4`. The original only goes after the check has passed, the way `originalBehandlung` says. Asks first. |
+| `mkv2mp4` | remux all MKV in the current folder to MP4 (picture bit-identical, audio becomes AAC where needed), put them into `output/` and delete the originals – only after asking and only once the MP4 is checked at its destination. What MP4 cannot take stays. Also runs next to a CloudForge run. |
+| `cloudforge -starter` | create the desktop icons again |
+| `cloudforge -hilfe` | all options |
 
-Immer nur ein CloudForge rechnet gleichzeitig. Zieht man während eines Laufs weitere Dateien auf das Symbol, wartet das zweite Fenster und macht danach von selbst weiter.
+Only one CloudForge computes at a time. If you drag more files onto the icon during a run, the second window waits and continues by itself afterwards.
 
-Die [Anleitung](CloudForge-Installer/ANLEITUNG.txt) erklärt alles Schritt für Schritt – auch, was bei Meldungen wie „übersprungen" oder „zu wenig Platz" zu tun ist.
+The [guide](CloudForge-Installer/ANLEITUNG.txt) (German) explains everything step by step – also what to do with messages like "übersprungen" (skipped) or "zu wenig Platz" (not enough space).
 
-## 🔧 Einstellungen
+## 🔧 Settings
 
-Die Einstellungen stehen in `~/cloudforge/cloudforge.ini`; jeder Eintrag ist dort erklärt. Die wichtigsten:
+The settings are in `~/cloudforge/cloudforge.ini`; every entry is explained there (in German). The most important ones:
 
-| Eintrag | Ab Werk | Bedeutung |
+| Entry | Default | Meaning |
 |---|---|---|
-| `vmafPerzentil` | `5` | Woran Auto-CQ misst: am 5-%-Perzentil der Bildwerte, damit einzelne schwache Szenen nicht im Durchschnitt untergehen. `0` = am Mittelwert wie bis 0.18.0. |
-| `zielVMAFPerzentil` | `92` | Qualitätsziel für das Perzentil, gilt als Untergrenze. 92 ergibt im Schnitt so große Dateien wie Mittelwert 96 (gemessen an 6 Filmen). |
-| `zielVMAF` | `95` | Qualitätsziel für den Mittelwert – gilt immer, beim Perzentil als Sicherheitsnetz zusätzlich. So wird keine Datei schlechter als mit diesem Wert allein. 93 = sichtbar weicher, 98 = kaum vom Original zu unterscheiden. |
-| `originalBehandlung` | `verschieben` | `verschieben` (nach `originals/`), `loeschen` oder `behalten` |
-| `container` | `mp4` | `mkv` oder `mp4` (spielt auf iPhone und Mac ohne Zusatz-App). Das Bild ist in beiden dasselbe AV1. Was MP4 nicht verlustfrei aufnimmt, bleibt MKV. |
-| `mindestErsparnisProzent` | `7` | Wird eine Datei nicht mindestens so viel kleiner, wird sie nur verlustfrei umgepackt. |
-| `kostenDeckelProzent` | `0` (aus) | Deckel wie bei NVENCForge: das neue Bild darf höchstens so viel Prozent des alten kosten – notfalls unter dem Qualitätsziel. |
-| `messfensterAnzahl`, `messfensterSek` | `4`, `9` | An so vielen Stellen wird die Qualität gemessen, je so viele Sekunden lang (nie unter 8). |
-| `preset` | `9` | SVT-AV1-Preset: höher = schneller, aber größer bei gleicher Qualität. |
-| `bittiefe` | `10` | 10 Bit beugt Streifen in Farbverläufen vor, 8 ist etwas schneller. |
-| `maxAufloesung` | `0` | Höchste Auflösung des Ergebnisses (kurze Kante: 720, 1080, 1440, 2160; 0 = aus), wie in NVENCForge – größeres Material wird ohne Nachschärfen verkleinert. |
-| `kerne` | `6` | Wie stark SVT-AV1 parallel rechnet; 6 ist das Maximum. |
-| `varianceBoost` | `ja` | SVT-AV1 gibt ruhigen, glatten und dunklen Flächen mehr Daten – dort entstehen sonst zuerst Klötzchen. Die Datei wird beim Qualitätsziel kaum größer. |
-| `tune0` | `ja` | SVT-AV1 auf den Seheindruck abgestimmt statt auf PSNR; etwa 3 % größer, ob es besser aussieht, zeigt nur das Auge. |
-| `varianceBoostStaerke`, `varianceOktil` | `2`, `5` | Feinregler des Variance Boost (Stärke 1–4, Oktil 1–8), wirken nur mit `varianceBoost=ja`. Ab Werk die Empfehlung von SVT-AV1 für echte Filme. |
-| `filmKorn` | `0` (aus) | Filmkorn von SVT-AV1 (1–50), nur im fertigen Film, nie in den Messproben; die Quelle wird dafür nicht entrauscht. Kostet viel Rechenzeit. |
-| `parallelDateien` | `1` | So viele Dateien gleichzeitig; jede rechnet mit voller Kernzahl (aufgeteilt war es langsamer). Lohnt sich vor allem auf großen Prozessoren. |
-| `vollpruefung` | `nein` | Jedes Ergebnis vor dem Ablegen komplett durchlesen (sicherer, aber langsam). |
-| `quellOrdner` | leer | Der Ordner für die Automatik. |
+| `vmafPerzentil` | `5` | What Auto-CQ measures: the 5 % percentile of the frame values, so single weak scenes do not get lost in the average. `0` = the mean, as up to 0.18.0. |
+| `zielVMAFPerzentil` | `92` | Quality target for the percentile, a lower limit. 92 gives files as big as a mean of 96 on average (measured on 6 films). |
+| `zielVMAF` | `95` | Quality target for the mean – always applies, with the percentile as an extra safety net. So no file gets worse than with this value alone. 93 = visibly softer, 98 = hardly distinguishable from the original. |
+| `originalBehandlung` | `verschieben` | `verschieben` (move to `originals/`), `loeschen` (delete) or `behalten` (keep) |
+| `codec` | `hevc` | `hevc` (H.265, plays almost everywhere) or `av1` (a bit smaller, faster to compute, does not play everywhere). |
+| `container` | `mp4` | `mkv` or `mp4` (plays on iPhone and Mac without an extra app). In MP4, picture subtitles and font attachments are dropped. |
+| `hevcPreset` | `superfast` | x265 preset. Measured on 4 cores at the same VMAF: `superfast` 1.3x real time, `faster` the same size but only 1.0x, `medium` 7 % smaller at 0.65x, `ultrafast` 1.7x but 30 % bigger. |
+| `hevcEncoder` | `auto` | `auto` takes NVENC if there is an Nvidia card, otherwise x265; `x265` or `nvenc` fix it. |
+| `keyframeSek` | `2` | Distance between keyframes in seconds (1 to 10). |
+| `av1nachhevcMaxProzent` | `120` | With `av1nachhevc`: the H.265 picture may cost at most this percentage of the AV1 picture (100 to 300). |
+| `mindestErsparnisProzent` | `7` | If a file does not get at least this much smaller, it is only remuxed without loss. |
+| `kostenDeckelProzent` | `0` (off) | Cap like in NVENCForge: the new picture may cost at most this percentage of the old one – below the quality target if need be. |
+| `messfensterAnzahl`, `messfensterSek` | `4`, `9` | At this many spots the quality is measured, each this many seconds long (never below 8). |
+| `preset` | `9` | SVT-AV1 preset (only with `codec=av1`): higher = faster, but bigger at the same quality. |
+| `bittiefe` | `10` | 10 bit prevents banding in gradients, 8 is a bit faster. |
+| `maxAufloesung` | `0` | Highest resolution of the result (short edge: 720, 1080, 1440, 2160; 0 = off), like in NVENCForge – bigger material is scaled down without sharpening. |
+| `kerne` | `6` | How much SVT-AV1 computes in parallel; 6 is the maximum. |
+| `varianceBoost` | `ja` | SVT-AV1 gives calm, smooth and dark areas more data – that is where blocks appear first. At the quality target the file hardly grows. |
+| `tune0` | `ja` | SVT-AV1 tuned for visual impression instead of PSNR; about 3 % bigger, only your eyes can tell whether it looks better. |
+| `varianceBoostStaerke`, `varianceOktil` | `2`, `5` | Fine controls of the variance boost (strength 1–4, octile 1–8), only with `varianceBoost=ja`. By default SVT-AV1's recommendation for real films. |
+| `filmKorn` | `0` (off) | Film grain of SVT-AV1 (1–50), only in the finished film, never in the measuring samples; the source is not denoised for it. Costs a lot of computing time. |
+| `parallelDateien` | `1` | This many files at the same time; each computes with the full number of cores (splitting them was slower). Mainly worth it on big processors. |
+| `vollpruefung` | `nein` | Read every result completely before filing it (safer, but slow). |
+| `quellOrdner` | empty | The folder for automatic mode. |
 
-Beim Start bringt CloudForge die Datei in Form: Reihenfolge und Erklärungen wie ab Werk, deine Werte bleiben. Weicht sie davon ab, liegt die vorherige Fassung danach als `cloudforge.ini.bak` daneben – mit eigenen Kommentaren und unbekannten Zeilen, die in der aufgeräumten Datei fehlen.
+At start, CloudForge puts the file into shape: order and explanations as shipped, your values stay. If it differed, the previous version is kept next to it as `cloudforge.ini.bak` – with your own comments and unknown lines that are missing from the tidied file.
 
-## 🔒 So schützt CloudForge deine Originale
+## 🔒 How CloudForge protects your originals
 
-So ist CloudForge gebaut. Eine eigene Sicherung von allem, was unersetzlich ist, ersetzt das nicht.
+This is how CloudForge is built. It does not replace your own backup of anything irreplaceable.
 
-- **Auf dem Cloud-Ordner wird nie gerechnet:** erst herunterkopieren, dann arbeiten, dann hochkopieren.
-- **Ein abgebrochener Upload sieht nie wie ein fertiges Ergebnis aus:** Dateien erscheinen erst vollständig unter ihrem richtigen Namen.
-- **Das Original wird erst bewegt, wenn das Ergebnis die Prüfkette bestanden hat** – und ab Werk nur nach `originals/` verschoben, nicht gelöscht.
-- **Nichts wird doppelt gemacht:** Was schon ein Ergebnis in `output/` hat, wird übersprungen. Die Ordner `output/` und `originals/` sowie Dateien auf `.av1.mkv`, `.h264.mkv`, `.h265.mkv` und `.remux.mkv` (ebenso mit `.mp4` am Ende) fasst CloudForge nie an.
-- **Platz in der Cloud wird erst frei, wenn du die `originals/`-Ordner löschst.** Schau dir vorher ein paar Ergebnisse an.
+- **It never computes on the cloud folder:** first copy down, then work, then copy up.
+- **An interrupted upload never looks like a finished result:** files only appear under their real name once complete.
+- **The original only moves once the result has passed the check chain** – and by default it is only moved to `originals/`, not deleted.
+- **Nothing is done twice:** whatever already has a result in `output/` is skipped. CloudForge never touches the folders `output/` and `originals/`, nor files ending in `.av1.mkv`, `.h264.mkv`, `.h265.mkv` and `.remux.mkv` (likewise with `.mp4` at the end). The only exception is `av1nachhevc`, which you call explicitly for AV1 results.
+- **Space in the cloud is only freed once you delete the `originals/` folders.** Look at a few results first.
 
-## 🔨 Selbst bauen
+## 🔨 Building it yourself
 
-Gebraucht wird nur [Go](https://go.dev/dl/) in einer aktuellen Fassung (mindestens 1.22). CloudForge nutzt ausschließlich die Standardbibliothek – keine fremden Pakete.
+All you need is a current [Go](https://go.dev/dl/) (at least 1.22). CloudForge only uses the standard library – no third-party packages.
 
 ```bash
 cd cloudforge
-gofmt -l .      # darf nichts ausgeben
+gofmt -l .      # must print nothing
 go vet ./...
 go test ./...
 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../CloudForge-Installer/cloudforge-x86_64 .
 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../CloudForge-Installer/cloudforge-aarch64 .
 ```
 
-Unter Windows in PowerShell sehen die beiden Bau-Befehle so aus:
+On Windows in PowerShell the two build commands look like this:
 
 ```powershell
 $env:GOOS = "linux"; $env:GOARCH = "amd64"; go build -trimpath -ldflags="-s -w" -o ../CloudForge-Installer/cloudforge-x86_64 .
 $env:GOARCH = "arm64"; go build -trimpath -ldflags="-s -w" -o ../CloudForge-Installer/cloudforge-aarch64 .
-Remove-Item Env:GOOS, Env:GOARCH   # sonst baut und testet dieses Fenster weiter für Linux
+Remove-Item Env:GOOS, Env:GOARCH   # otherwise this window keeps building and testing for Linux
 ```
 
-Danach ist der Ordner `CloudForge-Installer/` ein vollständiges Einrichtungspaket.
+After that, the folder `CloudForge-Installer/` is a complete setup package.
 
-Die Tests mit echtem ffmpeg laufen nur, wenn `CLOUDFORGE_TEST_FFMPEG` und `CLOUDFORGE_TEST_FFPROBE` auf ein passendes ffmpeg und ffprobe zeigen (mit libvmaf und SVT-AV1); sonst werden sie übersprungen.
+The tests with a real ffmpeg only run when `CLOUDFORGE_TEST_FFMPEG` and `CLOUDFORGE_TEST_FFPROBE` point to a suitable ffmpeg and ffprobe (with libvmaf, x265 and SVT-AV1); otherwise they are skipped.
 
-**Neue Fassung veröffentlichen:** `appVersion` in `cloudforge/main.go` erhöhen, committen und ein annotiertes Tag `vX.Y.Z` hochladen. Der Release-Workflow prüft, ob Tag und `appVersion` zusammenpassen, baut beide Programme, schnürt das Paket und veröffentlicht es. Die Nachricht des Tags wird zum Release-Text.
+**Publishing a new version:** raise `appVersion` in `cloudforge/main.go`, commit, and push an annotated tag `vX.Y.Z`. The release workflow checks that tag and `appVersion` match, builds both programs, packs the package and publishes it. The tag message becomes the release text.
 
-## 📁 Aufbau des Quelltexts
+## 📁 Source layout
 
-| Datei | Aufgabe |
+| File | Job |
 |---|---|
-| `main.go` | Aufrufe, Ablauf eines Laufs, Hilfe |
-| `schlange.go` | Warteschlange der Dateien, auch für mehrere gleichzeitig |
-| `versionen.go` | Fassungen von ffmpeg, SVT-AV1 und libvmaf fürs Protokoll |
-| `verarbeiten.go` | Der Weg einer Datei von der Cloud bis zurück in die Cloud – die fünf Schritte |
-| `autocq.go`, `deckel.go` | Auto-CQ (CRF-Suche nach VMAF-Ziel) und Kosten-Deckel |
-| `encoder.go` | Alle ffmpeg-Aufrufe an einer Stelle |
-| `verify.go` | Die Prüfkette |
-| `cloud.go`, `vorab.go` | Dateien zwischen Cloud und lokaler Platte bewegen, nächste Datei vorab holen |
-| `scan.go`, `streams.go` | Dateisuche, Vorauswahl, Auswertung der Kopfdaten per ffprobe |
-| `anzeige.go`, `bildschirm*.go`, `fortschritt.go` | Fortschritt und Übersicht im Terminal |
-| `bilanz.go`, `queue.go`, `protokoll.go` | Bilanz, Gedächtnis zwischen den Läufen, Tagesprotokoll |
-| `config.go` | Die Einstellungsdatei mit ihren Erklärungen |
-| `bedienung.go`, `starter.go` | Bedienung ohne Technikkenntnisse, Schreibtisch-Symbole |
-| `sperre_*.go`, `zeitplan.go`, `platz_*.go` | Nur ein Lauf gleichzeitig, Zeitplan (systemd-Benutzerdienst), freier Platz |
-| `CloudForge-Installer/` | Einrichtungs-Skript und Anleitung |
+| `main.go` | Commands, the course of a run, help |
+| `schlange.go` | Queue of files, also for several at once |
+| `versionen.go` | Versions of ffmpeg, SVT-AV1 and libvmaf for the log |
+| `verarbeiten.go` | The way of one file from the cloud back to the cloud – the five steps |
+| `autocq.go`, `deckel.go` | Auto-CQ (CRF search for the VMAF target) and the cost cap |
+| `encoder.go` | All ffmpeg calls in one place |
+| `codec.go`, `ton.go` | H.265 or AV1, HDR10 data, audio tracks (AAC first) and subtitles |
+| `av1nachhevc.go`, `mkv2mp4.go`, `container.go` | The commands `av1nachhevc` and `mkv2mp4`, setting the output |
+| `verify.go` | The check chain |
+| `cloud.go`, `vorab.go` | Moving files between cloud and local disk, fetching the next file ahead |
+| `scan.go`, `streams.go` | File search, preselection, reading the headers with ffprobe |
+| `anzeige.go`, `bildschirm*.go`, `fortschritt.go` | Progress and overview in the terminal |
+| `bilanz.go`, `queue.go`, `protokoll.go` | Balance, memory between runs, daily log |
+| `config.go` | The settings file with its explanations |
+| `bedienung.go`, `starter.go` | Use without technical knowledge, desktop icons |
+| `sperre_*.go`, `zeitplan.go`, `platz_*.go` | Only one run at a time, schedule (systemd user service), free space |
+| `CloudForge-Installer/` | Setup script and guide |
 
-Die Kommentare im Quelltext sind deutsch und erklären vor allem das *Warum* – oft mit den Messungen, auf denen eine Entscheidung beruht.
+The comments in the source are German and mainly explain the *why* – often with the measurements a decision is based on.
 
-## 📜 Lizenz
+## 📜 License
 
-CloudForge ist freie Software unter der [GNU General Public License, Version 3](LICENSE) – nur dieser Version (`GPL-3.0-only`).
+CloudForge is free software under the [GNU General Public License, version 3](LICENSE) – this version only (`GPL-3.0-only`).
 
-- **Benutzen:** Jeder darf CloudForge kostenlos benutzen, privat wie beruflich, den Quelltext lesen, verändern und weitergeben.
-- **Die eine Bedingung:** Wer CloudForge oder Teile davon weitergibt – unverändert, verändert oder eingebaut in ein eigenes Programm –, muss den vollständigen Quelltext mitliefern und alles unter derselben Lizenz weitergeben. Ein geschlossenes Kaufprodukt mit CloudForge darin geht damit nicht.
-- **Kostenlos:** CloudForge ist und bleibt kostenlos. Die offizielle Quelle ist [github.com/burnersen/cloudForge](https://github.com/burnersen/cloudForge) – wer Geld für CloudForge verlangt, verkauft dir, was es hier gratis gibt.
-- **Eigene Lizenz für Firmen:** Wer CloudForge in ein Produkt einbauen möchte, das nicht unter der GPLv3 stehen soll, kann beim Autor eine eigene Lizenz anfragen – einfach ein [Issue eröffnen](https://github.com/burnersen/cloudForge/issues).
+- **Use:** anyone may use CloudForge for free, private and commercial, read the source, change it and pass it on.
+- **The one condition:** whoever passes on CloudForge or parts of it – unchanged, changed or built into their own program – must include the complete source and pass everything on under the same license. A closed commercial product with CloudForge inside is not possible that way.
+- **Free:** CloudForge is and stays free. The official source is [github.com/burnersen/cloudForge](https://github.com/burnersen/cloudForge) – whoever asks money for CloudForge sells you what you get here for free.
+- **Separate license for companies:** if you want to build CloudForge into a product that should not be under the GPLv3, you can ask the author for a separate license – just [open an issue](https://github.com/burnersen/cloudForge/issues).
 
-**Worauf CloudForge aufbaut:** Umgewandelt wird mit [FFmpeg](https://ffmpeg.org/) (GPL) samt SVT-AV1 und libvmaf. FFmpeg ist nicht Teil dieses Repos – das Einrichtungs-Skript lädt die fertigen Builds von [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Diese stehen unter ihren eigenen Lizenzen; die Lizenz oben gilt für den Code in diesem Repository.
-
----
-
-## 💬 Rückmeldung
-
-Fehler gefunden oder eine Idee? [Issue eröffnen](https://github.com/burnersen/cloudForge/issues).
+**What CloudForge builds on:** converting is done with [FFmpeg](https://ffmpeg.org/) (GPL) including x265, SVT-AV1 and libvmaf. FFmpeg is not part of this repo – the setup script fetches the ready builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). They are under their own licenses; the license above applies to the code in this repository.
 
 ---
 
-## ☕ Unterstützen
+## 💬 Feedback
 
-CloudForge ist kostenlos und entsteht in meiner Freizeit, auf meiner eigenen Hardware und Stromrechnung. Wenn es dir Platz und Zeit gespart hat und du Danke sagen möchtest, kannst du [ein kleines Trinkgeld bei Ko-fi dalassen](https://ko-fi.com/burnersen), das hält die Schmiede heiß. 🔥 Völlig freiwillig, und in jedem Fall: danke fürs Benutzen!
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/cloudForge/issues).
 
-## ⚠️ Haftungsausschluss
+---
 
-CloudForge ist kostenlose Hobby-Software und wird **so, wie es ist, ohne jede Gewähr** bereitgestellt. Es ist mit Sorgfalt gebaut und getestet, die Nutzung erfolgt aber **auf eigene Gefahr**. Bewahre von allem, was unersetzlich ist, eine unabhängige Sicherung auf, bevor du es umwandelst: der Ordner `originals/` ist ein Sicherheitsnetz, keine Sicherung.
+## ☕ Support
 
-Wo diese Anleitung beschreibt, was CloudForge tut, prüft oder nie tut, steht dort, wie es gedacht und gebaut ist, keine Zusage und keine Garantie: Software kann Fehler haben, und Systeme, Dienste und andere Programme verhalten sich nicht immer wie erwartet. Soweit gesetzlich zulässig, haftet der Autor nicht für Schäden oder Datenverlust durch die Nutzung dieser Software. Siehe Abschnitte 15 und 16 der [Lizenz](LICENSE).
+CloudForge is free and made in my spare time, on my own hardware and electricity bill. If it saved you space and time and you want to say thanks, you can [leave a small tip on Ko-fi](https://ko-fi.com/burnersen), it keeps the forge hot. 🔥 Completely voluntary, and either way: thanks for using it!
+
+## ⚠️ Disclaimer
+
+CloudForge is free hobby software and is provided **as is, without any warranty**. It is built and tested with care, but you use it **at your own risk**. Keep an independent backup of anything irreplaceable before converting it: the `originals/` folder is a safety net, not a backup.
+
+Where this guide describes what CloudForge does, checks or never does, it says how it is meant and built, not a promise and not a guarantee: software can have bugs, and systems, services and other programs do not always behave as expected. As far as the law allows, the author is not liable for damage or data loss caused by using this software. See sections 15 and 16 of the [license](LICENSE).

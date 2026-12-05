@@ -131,9 +131,15 @@ func mkvDateienSuchen(ordner string) ([]string, error) {
 
 // mp4NameFuer: "film.av1.mkv" wird zu "film.av1.mp4" — der Name bleibt, nur
 // die Endung wechselt. So erkennt CloudForge auch die MP4 als sein Ergebnis.
-func mp4NameFuer(mkvPfad string) string {
-	name := filepath.Base(mkvPfad)
-	return strings.TrimSuffix(name, filepath.Ext(name)) + endungMP4
+// Trägt der Name Kennungen, zählt seit 0.24.0 der Inhalt (videoCodec): aus
+// "film.av1.h265.mkv" mit H.265 wird "film.h265.mp4" — der Name zeigt, was
+// drin ist, nicht den Verlauf.
+func mp4NameFuer(mkvPfad, videoCodec string) string {
+	name := strings.TrimSuffix(filepath.Base(mkvPfad), filepath.Ext(mkvPfad))
+	if ohne := kennungenEntfernen(name); ohne != name {
+		return ohne + umpackSuffix(videoCodec) + endungMP4
+	}
+	return name + endungMP4
 }
 
 // mkv2mp4Ankuendigung sagt vor dem Start, was passieren wird.
@@ -188,7 +194,7 @@ func mkvUmpacken(ctx context.Context, anz *Anzeige, pfad, ausgabe string, e Eins
 	if _, mkvGrund := ergebnisEndung(info, alsMP4, true); mkvGrund != "" {
 		return "bleibt MKV - " + mkvGrund, nil
 	}
-	ziel := filepath.Join(ausgabe, mp4NameFuer(pfad))
+	ziel := filepath.Join(ausgabe, mp4NameFuer(pfad, info.VideoCodec))
 	if _, err := os.Stat(ziel); err == nil {
 		return "in " + filepath.Base(ausgabe) + " liegt schon " + filepath.Base(ziel), nil
 	}
@@ -213,7 +219,8 @@ func mkvUmpacken(ctx context.Context, anz *Anzeige, pfad, ausgabe string, e Eins
 	anz.Schritt(2, mkv2mp4Schritte, "Umpacken")
 	lokalesErgebnis := filepath.Join(arbeitsplatz, "umgepackt"+endungMP4)
 	auftrag := EncodeAuftrag{Quelle: lokaleQuelle, Ziel: lokalesErgebnis, Umpacken: true,
-		UntertitelCodecs: info.UntertitelCodecs, QuellBildCodec: info.VideoCodec}
+		UntertitelCodecs: info.UntertitelCodecs, UntertitelSprachen: info.UntertitelSprachen,
+		Tonspuren: info.Tonspuren, QuellBildCodec: info.VideoCodec}
 	if err := Kodieren(ctx, auftrag, e, info.DauerSek, anz.Stand); err != nil {
 		return "", err
 	}

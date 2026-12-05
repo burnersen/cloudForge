@@ -233,6 +233,15 @@ cat > "$HOME/.local/bin/mkv2mp4" <<SKRIPT \
 exec "$ZIEL/cloudforge" -mkv2mp4 "\$@"
 SKRIPT
 
+# Seit 0.24.0: der Befehl av1nachhevc (alle AV1 im aktuellen Ordner nach H.265).
+cat > "$HOME/.local/bin/av1nachhevc" <<SKRIPT \
+    && chmod +x "$HOME/.local/bin/av1nachhevc" \
+    && ok "im Terminal aufrufbar als: av1nachhevc"
+#!/bin/bash
+# Von CloudForge angelegt: wandelt alle AV1-Videos im aktuellen Ordner nach H.265 um.
+exec "$ZIEL/cloudforge" -av1nachhevc "\$@"
+SKRIPT
+
 # ---------------------------------------------------------------------------
 
 schritt "Abschlusspruefung"

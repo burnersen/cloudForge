@@ -45,17 +45,22 @@ func TestMkvDateienSuchen(t *testing.T) {
 
 func TestMp4NameFuer(t *testing.T) {
 	faelle := map[string]string{
-		"film.av1.mkv":    "film.av1.mp4", // bleibt als CloudForge-Ergebnis erkennbar
-		"Mein Film.MKV":   "Mein Film.mp4",
-		"a.b.c.mkv":       "a.b.c.mp4",
-		"ohne.punkte.mkv": "ohne.punkte.mp4",
+		"film.av1.mkv":       "film.av1.mp4", // bleibt als CloudForge-Ergebnis erkennbar
+		"Mein Film.MKV":      "Mein Film.mp4",
+		"a.b.c.mkv":          "a.b.c.mp4",
+		"ohne.punkte.mkv":    "ohne.punkte.mp4",
+		"film.h265.av1.mkv":  "film.av1.mp4", // nur, was drin ist (seit 0.24.0)
+		"film.AV1.remux.mkv": "film.av1.mp4",
 	}
 	for mkv, erwartet := range faelle {
-		if bekommen := mp4NameFuer(filepath.Join("x", mkv)); bekommen != erwartet {
+		if bekommen := mp4NameFuer(filepath.Join("x", mkv), "av1"); bekommen != erwartet {
 			t.Errorf("%s: bekommen %s, erwartet %s", mkv, bekommen, erwartet)
 		}
 	}
-	if !istErgebnisDatei(mp4NameFuer("film.av1.mkv")) {
+	if got := mp4NameFuer("film.av1.mkv", "hevc"); got != "film.h265.mp4" {
+		t.Errorf("falsche Kennung muss dem Inhalt weichen: %s", got)
+	}
+	if !istErgebnisDatei(mp4NameFuer("film.av1.mkv", "av1")) {
 		t.Error("die MP4 eines Ergebnisses muss Ergebnis bleiben, sonst wandelt CloudForge sie erneut um")
 	}
 }
@@ -104,8 +109,9 @@ func TestArbeitsresteLassenMkv2mp4InRuhe(t *testing.T) {
 }
 
 // Mit echtem ffmpeg (nur auf dem Server): H.264+AAC wird MP4 in output,
-// das Original verschwindet; Opus bleibt liegen; eine schon vorhandene MP4
-// wird nicht überschrieben und ihr Original nicht gelöscht.
+// das Original verschwindet; Opus wird seit 0.24.0 AAC; MPEG-2-Bild bleibt
+// liegen; eine schon vorhandene MP4 wird nicht überschrieben und ihr
+// Original nicht gelöscht.
 func TestMkvUmpackenMitEchtemFFmpeg(t *testing.T) {
 	ffmpeg := os.Getenv("CLOUDFORGE_TEST_FFMPEG")
 	ffprobe := os.Getenv("CLOUDFORGE_TEST_FFPROBE")
@@ -124,12 +130,16 @@ func TestMkvUmpackenMitEchtemFFmpeg(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	erzeugen := func(name, tonCodec string) string {
+	erzeugen := func(name, tonCodec string, bild ...string) string {
 		pfad := filepath.Join(ordner, name)
+		bildCodec := "libx264"
+		if len(bild) > 0 {
+			bildCodec = bild[0]
+		}
 		befehl := exec.Command(ffmpeg, "-nostdin", "-loglevel", "error", "-y",
 			"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3",
 			"-f", "lavfi", "-i", "sine=duration=3",
-			"-c:v", "libx264", "-c:a", tonCodec, "-shortest", pfad)
+			"-c:v", bildCodec, "-c:a", tonCodec, "-shortest", pfad)
 		if ausgabe, err := befehl.CombinedOutput(); err != nil {
 			t.Fatalf("%s nicht erzeugbar: %v (%s)", name, err, ausgabe)
 		}
@@ -141,7 +151,8 @@ func TestMkvUmpackenMitEchtemFFmpeg(t *testing.T) {
 	if grund, err := mkvUmpacken(ctx, anz, gut, ausgabe, e); grund != "" || err != nil {
 		t.Fatalf("umpacken: Grund %q, Fehler %v", grund, err)
 	}
-	ziel := filepath.Join(ausgabe, "film.av1.mp4")
+	// Der Name sagt, was drin ist: Die Testdatei heisst .av1, enthaelt aber H.264.
+	ziel := filepath.Join(ausgabe, "film.h264.mp4")
 	if DateiGroesse(ziel) == 0 {
 		t.Error("MP4 fehlt in output")
 	}
@@ -153,11 +164,20 @@ func TestMkvUmpackenMitEchtemFFmpeg(t *testing.T) {
 	}
 
 	opus := erzeugen("opus.mkv", "libopus")
-	if grund, err := mkvUmpacken(ctx, anz, opus, ausgabe, e); grund == "" || err != nil {
-		t.Errorf("Opus muss liegen bleiben: Grund %q, Fehler %v", grund, err)
+	if grund, err := mkvUmpacken(ctx, anz, opus, ausgabe, e); grund != "" || err != nil {
+		t.Errorf("Opus muss als AAC in die MP4: Grund %q, Fehler %v", grund, err)
 	}
-	if DateiGroesse(opus) == 0 {
-		t.Error("Opus-Original darf nicht geloescht werden")
+	if info, err := KopfdatenLesen(ffprobe, filepath.Join(ausgabe, "opus.mp4")); err != nil ||
+		len(info.Tonspuren) != 1 || info.Tonspuren[0].Codec != "aac" {
+		t.Errorf("Opus-MP4: %v, Ton %v", err, info.Tonspuren)
+	}
+
+	mpeg2 := erzeugen("mpeg2.mkv", "aac", "mpeg2video")
+	if grund, err := mkvUmpacken(ctx, anz, mpeg2, ausgabe, e); grund == "" || err != nil {
+		t.Errorf("MPEG-2-Bild muss liegen bleiben: Grund %q, Fehler %v", grund, err)
+	}
+	if DateiGroesse(mpeg2) == 0 {
+		t.Error("MPEG-2-Original darf nicht geloescht werden")
 	}
 
 	doppelt := erzeugen("doppelt.mkv", "aac")

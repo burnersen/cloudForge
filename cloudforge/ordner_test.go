@@ -149,7 +149,7 @@ func TestUmpackenKopiertDasBild(t *testing.T) {
 			t.Errorf("%s gehört nicht zum Umpacken: %v", darfNicht, args)
 		}
 	}
-	for _, muss := range []string{"0:a?", "0:s?", "0:t?", "-map_chapters", "-c:s:0"} {
+	for _, muss := range []string{"0:a?", "0:s:0", "0:t?", "-map_chapters", "-c:s:0"} {
 		if !slices.Contains(args, muss) {
 			t.Errorf("%s fehlt — Ton, Untertitel und Kapitel müssen mit: %v", muss, args)
 		}

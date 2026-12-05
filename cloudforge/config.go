@@ -32,6 +32,7 @@ const (
 	maxKerneHart      = 7  // SVT-AV1 4.2 nutzt ohnehin höchstens 6; 7 bleibt erlaubt, damit alte INIs laden
 	minMessfensterSec = 8  // Projekt-Lektion: kürzere Fenster verschieben die CRF-Wahl
 	maxCRFHart        = 63 // SVT-AV1-Skala
+	maxCRFHEVC        = 51 // x265-Skala
 	maxFilmKorn       = 50 // SVT-AV1 film-grain
 	// Über die Hälfte hinaus wäre es kein "unteres" Perzentil mehr, sondern
 	// läge über dem Median.
@@ -60,6 +61,39 @@ type Einstellungen struct {
 	// Behälter des Ergebnisses: ContainerMKV oder ContainerMP4 (seit 0.21.0,
 	// container.go)
 	Container string
+
+	// Bildformat des Ergebnisses: CodecHEVC oder CodecAV1 (seit 0.24.0,
+	// codec.go). Die HEVC-Werte stehen getrennt in der INI; Auto-CQ rechnet
+	// aber nur mit AnkerNiedrig bis CRFMax — codecWerteAnwenden setzt dort
+	// nach dem Laden die Werte des gewählten Codecs ein.
+	Codec            string
+	HEVCPreset       string // x265-Preset (ultrafast ... veryslow)
+	HEVCEncoder      string // auto, x265 oder nvenc (INI)
+	HEVCAnkerNiedrig int
+	HEVCAnkerHoch    int
+	HEVCCRFMin       int
+	HEVCCRFMax       int
+	// KeyframeSek: höchstens so viele Sekunden zwischen zwei Schlüsselbildern
+	// (seit 0.24.0), damit verlustfreies Schneiden genau wird.
+	KeyframeSek int
+	// AV1NachHEVCMaxProzent: so gross darf das Bild bei av1nachhevc höchstens
+	// werden, gemessen am AV1 (seit 0.24.0, Kosten-Deckel).
+	AV1NachHEVCMaxProzent float64
+
+	// Nur zur Laufzeit, nie aus der INI:
+	// hevcEncoderAktiv ist der Encoder, den hevcEncoderWaehlen ermittelt hat
+	// (libx265 oder hevc_nvenc); leer = libx265.
+	hevcEncoderAktiv string
+	// av1NachHEVC: Befehl av1nachhevc (seit 0.24.0). AV1-Dateien werden auch
+	// dann nach HEVC gebracht, wenn das Ergebnis grösser wird.
+	av1NachHEVC bool
+	// av1Werte hält AnkerNiedrig, AnkerHoch, CRFMin und CRFMax von AV1 fest,
+	// solange dort die HEVC-Werte stehen (codecWerteAnwenden) — damit die INI
+	// immer die richtigen AV1-Werte schreibt (av1Anker).
+	av1Werte *[4]int
+	// bildRate und hdr gelten je Datei (einstellungenFuerDatei, codec.go).
+	bildRate float64
+	hdr      hdrAngaben
 
 	// Encoder
 	Preset          int
@@ -168,6 +202,21 @@ func standardWerte() Einstellungen {
 		// andere Dateien. MP4 schaltet der Nutzer selbst ein.
 		Container: ContainerMP4, // seit 0.23.1 (Nutzerwunsch 04.12.2026), vorher mkv
 
+		// HEVC ab Werk (seit 0.24.0, Nutzerwunsch 04.12.2026): Das Apple TV 4K
+		// spielt kein AV1, per AirPlay kam nur Ton. Preset und Anker gemessen
+		// 04.12.2026 auf 4 Kernen (codec.go, hevcPresetText).
+		Codec:            CodecHEVC,
+		HEVCPreset:       "superfast",
+		HEVCEncoder:      hevcEncoderAuto,
+		HEVCAnkerNiedrig: 18,
+		HEVCAnkerHoch:    26,
+		HEVCCRFMin:       12,
+		HEVCCRFMax:       34,
+		KeyframeSek:      2,
+		// Nutzerwunsch 05.12.2026: nur minimal grösser, gute Qualität, schnell.
+		// Gemessen 04./05.12.2026 an einem AV1-Ergebnis (superfast, 1080p30).
+		AV1NachHEVCMaxProzent: 120,
+
 		Preset:               9,
 		Kerne:                6,
 		ParallelDateien:      1,
@@ -220,7 +269,7 @@ type iniZeile struct {
 func iniAufbau() []iniZeile {
 	return []iniZeile{
 		{"ffmpegPfad", func(e Einstellungen) string { return e.FFmpegPfad },
-			"Pfad zu ffmpeg. Muss libvmaf und libsvtav1 koennen -\n# Ubuntus eigenes ffmpeg hat KEIN libvmaf."},
+			"Pfad zu ffmpeg. Muss libvmaf, libsvtav1 und libx265 koennen -\n# Ubuntus eigenes ffmpeg hat KEIN libvmaf."},
 		{"ffprobePfad", func(e Einstellungen) string { return e.FFprobePfad }, ""},
 
 		{"quellOrdner", func(e Einstellungen) string { return strings.Join(e.QuellOrdner, "|") },
@@ -235,8 +284,23 @@ func iniAufbau() []iniZeile {
 		{"originalBehandlung", func(e Einstellungen) string { return e.OriginalBehandlung },
 			"verschieben = in den originals-Ordner (sicher, spart aber keinen Cloud-Platz)\n# loeschen    = in den Papierkorb der Cloud (spart sofort Platz)\n# behalten    = Original bleibt unberuehrt liegen"},
 		{"container", func(e Einstellungen) string { return e.Container },
-			"Behaelter (Container) des Ergebnisses: mkv oder mp4. Das Bild ist in beiden\n# dasselbe AV1, Ton und Untertitel bleiben unveraendert. mp4 spielt auf dem\n# iPhone und anderen Apple-Geraeten ohne Zusatz-App.\n# MP4 nimmt aber weniger auf als MKV. Eine Datei wird deshalb trotzdem MKV,\n# wenn sie Ton ausser AAC, MP3, AC-3, E-AC-3 oder ALAC hat (etwa DTS,\n# TrueHD, Opus), Bild-Untertitel (Blu-ray, DVD) oder Anhaenge (Schriften);\n# der Grund steht im Protokoll. Text-Untertitel kommen ins MP4-Textformat:\n# Text und Zeiten bleiben, Gestaltung wie Schrift und Farbe faellt weg.\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Umschalten auch mit dem Symbol \"CloudForge: MKV/MP4 umschalten\" oder\n# cloudforge -container mkv|mp4|umschalten. Ab Werk mp4 (seit 0.23.1,\n# vorher mkv)."},
+			"Behaelter (Container) des Ergebnisses: mkv oder mp4. mp4 spielt auf dem\n# iPhone, Apple TV, per AirPlay und im Browser; H.265 bekommt dort die\n# Apple-Kennung hvc1.\n# Ton (seit 0.24.0): die erste Spur ist immer AAC (spielt in jedem\n# Browser), danach folgen die Originalspuren. Was MP4 nicht aufnimmt (DTS,\n# TrueHD, Opus, FLAC), wird dort zu AAC.\n# MP4 nimmt weder Bild-Untertitel (Blu-ray, DVD) noch Anhaenge (Schriften)\n# auf: sie fallen weg, das Protokoll sagt es. Text-Untertitel kommen ins\n# MP4-Textformat: Text und Zeiten bleiben, Gestaltung faellt weg.\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\",\n# cloudforge -ausgabe oder cloudforge -container mkv|mp4|umschalten.\n# Ab Werk mp4 (seit 0.23.1, vorher mkv)."},
 
+		{"codec", func(e Einstellungen) string { return e.Codec },
+			"Bildformat des Ergebnisses: hevc (H.265, ab Werk seit 0.24.0) oder av1.\n# hevc spielt ueberall auf Apple-Geraeten, auch auf dem Apple TV 4K und per\n# AirPlay; av1 wird bei gleicher Qualitaet etwas kleiner und ist auf der CPU\n# schneller, spielt aber auf aelteren Geraeten nicht.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\" oder\n# cloudforge -ausgabe (fragt Bildformat und Behaelter ab)."},
+		{"hevcPreset", func(e Einstellungen) string { return e.HEVCPreset },
+			hevcPresetText},
+		{"hevcEncoder", func(e Einstellungen) string { return e.HEVCEncoder },
+			"auto = NVIDIA-Grafikkarte (hevc_nvenc), wenn ffmpeg sie kennt UND ein\n# Probebild klappt, sonst die CPU (libx265). x265 oder nvenc erzwingen es."},
+		{"hevcAnkerNiedrig", func(e Einstellungen) string { return strconv.Itoa(e.HEVCAnkerNiedrig) },
+			"Wie ankerNiedrig/ankerHoch/crfMin/crfMax, aber fuer hevc (x265-Skala 0\n# bis 51). Gemessen 04.12.2026 (superfast, 10 Bit, 1080p): CRF 18 etwa\n# VMAF 97,5, CRF 20 etwa 96,8, CRF 23 etwa 95,3, CRF 26 etwa 93."},
+		{"hevcAnkerHoch", func(e Einstellungen) string { return strconv.Itoa(e.HEVCAnkerHoch) }, ""},
+		{"hevcCrfMin", func(e Einstellungen) string { return strconv.Itoa(e.HEVCCRFMin) }, ""},
+		{"hevcCrfMax", func(e Einstellungen) string { return strconv.Itoa(e.HEVCCRFMax) }, ""},
+		{"keyframeSek", func(e Einstellungen) string { return strconv.Itoa(e.KeyframeSek) },
+			"Hoechstens so viele Sekunden zwischen zwei Schluesselbildern (gilt fuer\n# hevc und av1). Verlustfreies Schneiden springt auf das Schluesselbild davor:\n# kleiner = genauere Schnitte, aber etwas groessere Dateien. Erlaubt: 1 bis 10."},
+		{"av1nachhevcMaxProzent", func(e Einstellungen) string { return zahl(e.AV1NachHEVCMaxProzent) },
+			"Nur fuer den Befehl av1nachhevc: so viel Prozent des AV1 darf das H.265-Bild\n# hoechstens kosten. Bis dahin haelt Auto-CQ das Qualitaetsziel; braucht es\n# mehr, wird die Qualitaet so weit gesenkt, dass die Grenze haelt.\n# Gemessen 05.12.2026 an einem AV1-Ergebnis (1080p30, superfast), VMAF-Mittel\n# gegen das AV1 / gegen das allererste Original (das AV1 selbst: 94,8):\n#   115 %  94,4 / 92,0\n#   134 %  95,3 / 92,6\n#   143 %  95,6 / 92,9\n# Jedes erneute Umwandeln kostet etwas Qualitaet; gruendlichere Presets\n# (faster, fast) brachten bei gleicher Groesse kaum mehr (+0,15), dauerten\n# aber 35 bis 45 % laenger. Ab Werk 120. Erlaubt: 100 bis 300."},
 		{"preset", func(e Einstellungen) string { return strconv.Itoa(e.Preset) },
 			"SVT-AV1-Preset: hoeher = schneller, aber groesser bei gleicher Qualitaet.\n# 11 ist das schnellste - 12 und 13 rechnet SVT-AV1 4.2 intern als 11.\n# Gemessen 25.09.2026 auf dem netcup-Server (8 Kerne), 1080p mit 50\n# Bildern/s, 10 Bit: preset 8 = 0,91x, preset 9 = 1,27x Echtzeit.\n# Filme mit 30 Bildern/s laufen entsprechend schneller (preset 9: 2,2x)."},
 		{"kerne", func(e Einstellungen) string { return strconv.Itoa(e.Kerne) },
@@ -263,12 +327,12 @@ func iniAufbau() []iniZeile {
 			"Qualitaetsziel fuer das Perzentil (gilt mit vmafPerzentil groesser 0) -\n# wie zielVMAF eine UNTERGRENZE. Das 5-%-Perzentil liegt immer unter dem\n# Mittelwert. Gemessen 01.10.2026 an 6 Filmen (preset 9, 10 Bit): Mit 92\n# werden die Dateien im Schnitt so gross wie mit zielVMAF=96 am Mittelwert;\n# Filme mit einzelnen schwachen Szenen bis 33 % groesser - genau dort sollen\n# die Bits hin. Gleichmaessige Filme werden kleiner, aber nie schlechter als\n# zielVMAF fuer den Mittelwert erlaubt (Sicherheitsnetz, siehe dort).\n# Faustregel: Mittelwert-Ziel minus 4 (95 -> 91, 96 -> 92, 96,5 -> 92,5\n# bis 93). Ab Werk 92."},
 		{"zielVMAF", func(e Einstellungen) string { return zahl(e.ZielVMAF) },
 			"Qualitaetsziel fuer den Mittelwert. Gilt IMMER: mit vmafPerzentil=0\n# allein, sonst als Sicherheitsnetz zusaetzlich zum Perzentil (seit 0.19.1).\n# Anlass: Bei einem sehr gleichmaessigen Film hielt das Perzentil sein Ziel\n# schon bei CRF 40, der Mittelwert lag dort aber bei 94,4 - schlechter, als\n# es zielVMAF=95 bis dahin erlaubt hatte. Mit dem Netz wurde es CRF 36\n# (Mittel 95,1). So wird keine Datei schlechter als nur mit zielVMAF.\n# Auto-CQ haelt es als UNTERGRENZE: das Ergebnis liegt nicht\n# darunter, solange das Material es ueberhaupt hergibt. Anhaltspunkte,\n# gemessen 25.09.2026 an einer 1080p-Szene mit preset 9 und 10 Bit\n# (Original 12,3 Mbit/s):\n#   VMAF 93   = CRF 33, 2,2 Mbit/s - sichtbar weicher, Kloetzchen, Streifen\n#   VMAF 96   = CRF 28, 3,2 Mbit/s\n#   VMAF 97,5 = CRF 24, 4,2 Mbit/s\n#   VMAF 98   = CRF 20, 5,2 Mbit/s - kaum vom Original zu unterscheiden\n# 1080p-Filme mit 50 Bildern/s erreichen 98 meist gar nicht (26.09.2026:\n# nur 3 von 23 Filmen) - dort greift plateauToleranz.\n# Wer das Ziel aendert, legt die Anker so, dass der bessere darueber landet."},
-		{"ankerNiedrig", func(e Einstellungen) string { return strconv.Itoa(e.AnkerNiedrig) },
+		{"ankerNiedrig", func(e Einstellungen) string { return strconv.Itoa(e.av1Anker()[0]) },
 			"Die zwei CRF-Werte, die Auto-CQ zuerst misst, um die Kurve zu schaetzen.\n# Der niedrige sollte ueber dem Ziel landen, der hohe darunter: fuer\n# Ziel 94 bis 95 etwa 22 und 32 (ab Werk), fuer Ziel 96 bis 98 etwa 16\n# und 26. Am Perzentil mit zielVMAFPerzentil 92 (ab Werk) passen 22 und 32\n# ebenfalls (gemessen 01.10.2026). Der niedrige ist zugleich die beste\n# Qualitaet, die Auto-CQ je anbietet."},
-		{"ankerHoch", func(e Einstellungen) string { return strconv.Itoa(e.AnkerHoch) }, ""},
-		{"crfMin", func(e Einstellungen) string { return strconv.Itoa(e.CRFMin) },
+		{"ankerHoch", func(e Einstellungen) string { return strconv.Itoa(e.av1Anker()[1]) }, ""},
+		{"crfMin", func(e Einstellungen) string { return strconv.Itoa(e.av1Anker()[2]) },
 			"Klemme: Auto-CQ verlaesst diesen Bereich nie."},
-		{"crfMax", func(e Einstellungen) string { return strconv.Itoa(e.CRFMax) }, ""},
+		{"crfMax", func(e Einstellungen) string { return strconv.Itoa(e.av1Anker()[3]) }, ""},
 		{"kostenDeckelProzent", func(e Einstellungen) string { return zahl(e.KostenDeckelProzent) },
 			"Kosten-Deckel wie bei NVENCForge: Das Bild darf hoechstens so viel Prozent\n# der Quelle kosten (gemessen an den Messstellen). Greift nur bei schon\n# stark komprimierten Quellen - dort sinkt die Qualitaet dann UNTER das Ziel.\n# Ab Werk 0 = kein Deckel (seit 0.11.2): Gedeckelte Vergleichsclips mit\n# VMAF 93 sahen am 27.09.2026 deutlich schlechter aus als das Original.\n# Ohne Deckel bleibt die Qualitaet beim Ziel; was dabei keine\n# mindestErsparnisProzent spart, wird nur verlustfrei umgepackt.\n# Wer ihn trotzdem will: 50 = hoechstens die Haelfte der Quelle. Ist der\n# Deckel gar nicht einzuhalten, bleibt die Qualitaetswahl stehen."},
 
@@ -330,6 +394,7 @@ func EinstellungenLaden(pfad string) (e Einstellungen, hinweise []string, err er
 		if schreibErr := iniAnlegen(pfad, e); schreibErr != nil {
 			return e, nil, fmt.Errorf("INI konnte nicht angelegt werden: %w", schreibErr)
 		}
+		codecWerteAnwenden(&e)
 		return e, nil, nil
 	}
 	if err != nil {
@@ -437,6 +502,24 @@ func wertUebernehmen(e *Einstellungen, schluessel, wert string) error {
 		return behandlungLesen(e, wert)
 	case "container":
 		return containerLesen(e, wert)
+	case "codec":
+		return codecLesen(e, wert)
+	case "hevcPreset":
+		return hevcPresetLesen(e, wert)
+	case "hevcEncoder":
+		return hevcEncoderLesen(e, wert)
+	case "hevcAnkerNiedrig":
+		return ganzzahl(wert, 0, maxCRFHEVC, &e.HEVCAnkerNiedrig)
+	case "hevcAnkerHoch":
+		return ganzzahl(wert, 0, maxCRFHEVC, &e.HEVCAnkerHoch)
+	case "hevcCrfMin":
+		return ganzzahl(wert, 0, maxCRFHEVC, &e.HEVCCRFMin)
+	case "hevcCrfMax":
+		return ganzzahl(wert, 0, maxCRFHEVC, &e.HEVCCRFMax)
+	case "keyframeSek":
+		return ganzzahl(wert, 1, 10, &e.KeyframeSek)
+	case "av1nachhevcMaxProzent":
+		return kommazahl(wert, 100, 300, &e.AV1NachHEVCMaxProzent)
 	case "preset":
 		return ganzzahl(wert, 0, 13, &e.Preset)
 	case "kerne":
@@ -606,6 +689,13 @@ func pruefeGrenzen(e *Einstellungen) {
 	if e.Kerne > maxKerneHart {
 		e.Kerne = maxKerneHart
 	}
+	if e.HEVCAnkerNiedrig >= e.HEVCAnkerHoch {
+		e.HEVCAnkerNiedrig, e.HEVCAnkerHoch = standardWerte().HEVCAnkerNiedrig, standardWerte().HEVCAnkerHoch
+	}
+	if e.HEVCCRFMin >= e.HEVCCRFMax {
+		e.HEVCCRFMin, e.HEVCCRFMax = standardWerte().HEVCCRFMin, standardWerte().HEVCCRFMax
+	}
+	codecWerteAnwenden(e)
 }
 
 // iniText ist die INI in Werksform mit den Werten aus e.

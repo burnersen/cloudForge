@@ -11,17 +11,31 @@ import (
 )
 
 // MP4-Textuntertitel kann MKV nicht aufnehmen (ffmpeg bricht ab), sie werden
-// nach SRT übertragen. Alle anderen Formate bleiben 1:1 — gerade ASS, dessen
-// Gestaltung SRT verlieren würde. Jede Spur bekommt ihre eigene Angabe.
+// nach SRT übertragen. Alle anderen Formate bleiben in MKV 1:1 — gerade ASS,
+// dessen Gestaltung SRT verlieren würde. In MP4 kommen nur Textuntertitel,
+// als mov_text; Bild-Untertitel fallen weg (seit 0.24.0). Jede Spur bekommt
+// ihre eigene Angabe und einen dreistelligen Sprachcode.
 func TestUntertitelArgumente(t *testing.T) {
-	if got := untertitelArgumente(nil, false); !slices.Equal(got, []string{"-c:s", "copy"}) {
+	if got := untertitelArgumente(untertitelPlan(nil, nil, false)); len(got) != 0 {
 		t.Errorf("ohne Untertitel: %v", got)
 	}
 
-	got := untertitelArgumente([]string{"subrip", "mov_text", "ass", "hdmv_pgs_subtitle"}, false)
-	erwartet := []string{"-c:s:0", "copy", "-c:s:1", "srt", "-c:s:2", "copy", "-c:s:3", "copy"}
+	codecs := []string{"subrip", "mov_text", "ass", "hdmv_pgs_subtitle"}
+	sprachen := []string{"de", "eng", "", "ger"}
+	got := untertitelArgumente(untertitelPlan(codecs, sprachen, false))
+	erwartet := []string{"-map", "0:s:0", "-map", "0:s:1", "-map", "0:s:2", "-map", "0:s:3",
+		"-c:s:0", "copy", "-metadata:s:s:0", "language=ger",
+		"-c:s:1", "srt", "-metadata:s:s:1", "language=eng",
+		"-c:s:2", "copy",
+		"-c:s:3", "copy", "-metadata:s:s:3", "language=ger"}
 	if !slices.Equal(got, erwartet) {
-		t.Errorf("bekommen %v, erwartet %v", got, erwartet)
+		t.Errorf("MKV: bekommen %v, erwartet %v", got, erwartet)
+	}
+
+	got = untertitelArgumente(untertitelPlan(codecs, sprachen, true))
+	befehl := strings.Join(got, " ")
+	if strings.Contains(befehl, "0:s:3") || wertNach(got, "-c:s:0") != "mov_text" || wertNach(got, "-c:s:2") != "mov_text" {
+		t.Errorf("MP4: Bild-Untertitel muessen wegfallen, Text wird mov_text: %v", got)
 	}
 }
 

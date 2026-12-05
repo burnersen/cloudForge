@@ -103,6 +103,7 @@ func TestSvtNimmtAlleParameterAn(t *testing.T) {
 		t.Skip("CLOUDFORGE_TEST_FFMPEG nicht gesetzt")
 	}
 	e := standardWerte()
+	e.Codec = CodecAV1
 	e.VarianceBoost, e.Tune0 = true, true
 	// Vom SVT-Werk (2/5) abweichend, damit die Übernahme sichtbar wird.
 	e.VarianceBoostStaerke, e.VarianceOktil = 3, 7
@@ -140,6 +141,7 @@ func TestSvtNimmtAlleParameterAn(t *testing.T) {
 // Die Messproben bekommen nie Filmkorn — nur der finale Encode.
 func TestFilmKornNurImFinalenEncode(t *testing.T) {
 	e := standardWerte()
+	e.Codec = CodecAV1
 	e.FilmKorn = 8
 
 	probe := strings.Join(EncodeArgumente(EncodeAuftrag{Quelle: "q.mkv", Ziel: "p.mkv", CRF: 30, NurVideo: true}, e), " ")
@@ -400,7 +402,13 @@ func TestUntertitelTitelbildUndSchriftMitEchtemFFmpeg(t *testing.T) {
 		if len(neu.Tonspuren) != 1 || neu.Tonspuren[0].Codec != "aac" {
 			t.Errorf("umpacken=%v: Ton nicht 1:1: %+v", umpacken, neu.Tonspuren)
 		}
-		if p := UmpackErgebnisPruefen(ctx, info, ergebnis, e, nil); !p.Bestanden {
+		// Umgewandelt wechselt das Bildformat (seit 0.24.0 geprüft), dafür
+		// gilt die Kette fürs Umwandeln.
+		p := UmpackErgebnisPruefen(ctx, info, ergebnis, e, nil)
+		if !umpacken {
+			p = ErgebnisPruefen(ctx, info, quelle, ergebnis, e, nil)
+		}
+		if !p.Bestanden {
 			t.Errorf("umpacken=%v: Pruefkette: %s", umpacken, p.ErsterFehler())
 		}
 	}

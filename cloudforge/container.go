@@ -6,16 +6,19 @@ package main
 
 // Behälter (Container) des Ergebnisses: MKV wie bisher oder MP4 (seit 0.21.0,
 // Nutzerwunsch 12.10.2026). iPhone und andere Apple-Geräte öffnen ohne
-// Zusatz-App nur MP4; das Bild darin ist dasselbe AV1.
+// Zusatz-App nur MP4.
 //
-// MP4 nimmt weniger auf als MKV. Was nicht verlustfrei hineinpasst oder auf
-// dem iPhone nicht spielt, wird deshalb trotzdem MKV — Datei für Datei, mit
-// dem Grund im Protokoll (Nutzerentscheidung 12.10.2026: lieber MKV, als den
-// Ton umzuwandeln oder Spuren wegzulassen). So bleibt der Ton immer 1:1
-// (seit 0.14.0).
+// MP4 nimmt weniger auf als MKV. Bis 0.23.x wurde eine Datei deshalb
+// trotzdem MKV, wenn Ton oder Untertitel nicht hineinpassten. Seit 0.24.0
+// (Nutzerwunsch 04.12.2026) wird solcher Ton AAC, und Bild-Untertitel und
+// Anhänge fallen weg, mit dem Grund im Protokoll. MKV gibt es nur noch, wenn
+// beim Umpacken das Bild selbst nicht in MP4 passt.
 
 import (
+	"bufio"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 )
 
@@ -75,24 +78,13 @@ func ergebnisEndung(info VideoInfo, e Einstellungen, umpacken bool) (endung, mkv
 	return endungMP4, ""
 }
 
-// mp4Hindernis nennt das Erste, was nicht in eine MP4 passt, oder "".
+// mp4Hindernis nennt, was nicht in eine MP4 passt, oder "". Seit 0.24.0
+// bleibt nur noch das Bild beim Umpacken: Ton, der nicht hineinpasst, wird
+// AAC (ton.go), Bild-Untertitel und Anhänge fallen weg (untertitelPlan) —
+// Nutzerwunsch 04.12.2026, statt die ganze Datei als MKV abzulegen.
 func mp4Hindernis(info VideoInfo, umpacken bool) string {
 	if umpacken && !mp4Bild[info.VideoCodec] {
 		return fmt.Sprintf("Bildformat %s", info.VideoCodec)
-	}
-	for _, spur := range info.Tonspuren {
-		if !mp4Ton[spur.Codec] {
-			return fmt.Sprintf("Tonspur im Format %s", spur.Codec)
-		}
-	}
-	for _, codec := range info.UntertitelCodecs {
-		if !mp4Untertitel[codec] {
-			return fmt.Sprintf("Untertitel im Format %s", codec)
-		}
-	}
-	// MP4 kennt keine Anhänge: ffmpeg bricht dann ab (getestet 12.10.2026).
-	if info.Anhaenge > 0 {
-		return "Anhaenge in der Datei (etwa Schriften fuer Untertitel)"
 	}
 	return ""
 }
@@ -127,7 +119,7 @@ func containerZiel(aktuell, wunsch string) (string, error) {
 }
 
 // ContainerSchalten legt den Behälter in der INI fest und sagt im Fenster,
-// was ab jetzt gilt (Desktop-Symbol "CloudForge: MKV/MP4 umschalten").
+// was ab jetzt gilt (cloudforge -container).
 func ContainerSchalten(iniPfad string, e Einstellungen, wunsch string) error {
 	neu, err := containerZiel(e.Container, wunsch)
 	if err != nil {
@@ -143,20 +135,64 @@ func ContainerSchalten(iniPfad string, e Einstellungen, wunsch string) error {
 
 // containerSchaltText erklärt die neue Einstellung in Worten.
 func containerSchaltText(alt, neu string) string {
+	return ausgabeText("", neu)
+}
+
+// ausgabeText erklärt, wie Ergebnisse ab jetzt aussehen. codec leer = nur
+// der Behälter wurde geändert.
+func ausgabeText(codec, container string) string {
 	var text strings.Builder
-	if alt == neu {
-		fmt.Fprintf(&text, "Ergebnisse werden schon als %s gespeichert - nichts geaendert.\n", strings.ToUpper(neu))
-	} else {
-		fmt.Fprintf(&text, "Umgeschaltet: Ergebnisse werden ab jetzt als %s gespeichert (vorher %s).\n",
-			strings.ToUpper(neu), strings.ToUpper(alt))
+	if codec != "" {
+		fmt.Fprintf(&text, "Bildformat ab jetzt: %s.\n", codecName(codec))
 	}
-	text.WriteString("Das Bild bleibt AV1, Ton und Untertitel bleiben unveraendert.\n")
-	if neu == ContainerMP4 {
-		text.WriteString("Ausnahme: Eine Datei mit Ton, Untertiteln oder Anhaengen, die MP4 nicht\n" +
-			"verlustfrei aufnehmen kann (etwa DTS-Ton oder Bild-Untertitel), wird\n" +
-			"trotzdem MKV - der Grund steht dann im Protokoll.\n")
+	fmt.Fprintf(&text, "Behaelter ab jetzt: %s.\n", strings.ToUpper(container))
+	text.WriteString("Ton: erste Spur AAC (spielt in jedem Browser), danach die Originalspuren.\n")
+	if container == ContainerMP4 {
+		text.WriteString("In MP4 wird Ton, den MP4 nicht aufnimmt (etwa DTS), zu AAC; Bild-Untertitel\n" +
+			"und Anhaenge fallen weg - das steht dann im Protokoll.\n")
 	}
 	text.WriteString("Gilt ab dem naechsten Start. Ein Lauf, der gerade arbeitet, bleibt bei\n" +
 		"seiner Einstellung. Schon fertige Ergebnisse bleiben, wie sie sind.")
 	return text.String()
+}
+
+// AusgabeFestlegen fragt Bildformat und Behälter ab und schreibt beides in
+// die INI (Desktop-Symbol "CloudForge: Ausgabe festlegen", seit 0.24.0).
+// Eingabetaste allein behält den bisherigen Wert.
+func AusgabeFestlegen(iniPfad string, e Einstellungen, eingabe io.Reader) error {
+	leser := bufio.NewReader(eingabe)
+	codec := auswahlFragen(leser, "Bildformat der Ergebnisse", e.Codec, []auswahl{
+		{CodecHEVC, "H.265 (HEVC) - spielt auf Apple TV, iPhone, per AirPlay und im Browser"},
+		{CodecAV1, "AV1 - etwas kleiner und auf der CPU schneller, spielt nicht auf dem Apple TV"},
+	})
+	container := auswahlFragen(leser, "Behaelter der Ergebnisse", e.Container, []auswahl{
+		{ContainerMP4, "MP4 - spielt ueberall auf Apple-Geraeten und im Browser"},
+		{ContainerMKV, "MKV - nimmt alles auf (DTS-Ton, Bild-Untertitel, Schriften)"},
+	})
+	if err := IniWertSetzen(iniPfad, "codec", codec); err != nil {
+		return err
+	}
+	if err := IniWertSetzen(iniPfad, "container", container); err != nil {
+		return err
+	}
+	fmt.Println()
+	fmt.Println(ausgabeText(codec, container))
+	return nil
+}
+
+type auswahl struct{ wert, text string }
+
+// auswahlFragen zeigt die Möglichkeiten nummeriert und liest die Wahl. Leer
+// oder Unsinn behält den aktuellen Wert.
+func auswahlFragen(leser *bufio.Reader, frage, aktuell string, moeglich []auswahl) string {
+	fmt.Printf("\n%s (jetzt: %s)\n", frage, strings.ToUpper(aktuell))
+	for i, m := range moeglich {
+		fmt.Printf("  %d = %s\n", i+1, m.text)
+	}
+	fmt.Print("Nummer eingeben, Eingabetaste allein laesst es, wie es ist: ")
+	zeile, _ := leser.ReadString('\n')
+	if n, err := strconv.Atoi(strings.TrimSpace(zeile)); err == nil && n >= 1 && n <= len(moeglich) {
+		return moeglich[n-1].wert
+	}
+	return aktuell
 }

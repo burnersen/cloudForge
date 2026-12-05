@@ -25,10 +25,15 @@ var videoEndungen = map[string]bool{
 	".ogv": true, ".rmvb": true, ".asf": true, ".3gp": true, ".mxf": true,
 }
 
-// zielSuffix hängt vor der Endung, damit ein Ergebnis auf den ersten Blick
-// erkennbar ist: "film.mp4" wird zu "film.av1.mkv" (oder "film.av1.mp4",
-// siehe container.go).
-const zielSuffix = ".av1"
+// zielSuffixFuer hängt vor der Endung, damit ein Ergebnis auf den ersten
+// Blick erkennbar ist: "film.mkv" wird zu "film.h265.mp4" (seit 0.24.0) oder
+// mit codec=av1 zu "film.av1.mp4" (Behälter siehe container.go).
+func zielSuffixFuer(e Einstellungen) string {
+	if e.Codec == CodecHEVC {
+		return ".h265"
+	}
+	return ".av1"
+}
 
 // ergebnisSuffixe kennzeichnen alles, was CloudForge selbst erzeugt: ".av1"
 // beim Umwandeln, die übrigen beim verlustfreien Umpacken (seit 0.11.0, wie
@@ -85,8 +90,9 @@ const (
 	ZuKurz             Uebersprungen = "zu kurz zum Messen"
 	NichtMehrDa        Uebersprungen = "Datei ist nicht mehr da"
 	ImOriginalOrdner   Uebersprungen = "liegt im Ordner fuer Originale, wurde schon umgewandelt"
-	DolbyVision        Uebersprungen = "Dolby Vision - wird nicht angefasst, Original bleibt"
+	DolbyVision        Uebersprungen = "Dolby Vision ohne HDR10-Grundschicht (Profil 5) - wird nicht angefasst, Original bleibt"
 	Halbbilder         Uebersprungen = "Halbbilder (interlaced) - umgewandelt bliebe das Bild verkaemmt"
+	KeinAV1            Uebersprungen = "ist kein AV1 (av1nachhevc nimmt nur AV1)"
 )
 
 // Kandidat ist eine gefundene Datei samt Urteil. Wohin das Ergebnis kommt,
@@ -157,7 +163,7 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 		}
 
 		if !zustand.IsDir() {
-			if istVideodatei(pfad) && !istErgebnisDatei(pfad) {
+			if istVideodatei(pfad) && (!istErgebnisDatei(pfad) || av1Erlaubt(pfad, e)) {
 				if voll, err := filepath.Abs(pfad); err == nil && !gesehen[voll] {
 					gesehen[voll] = true
 					gefunden = append(gefunden, voll)
@@ -177,7 +183,7 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 				}
 				return nil
 			}
-			if !istVideodatei(p) || istErgebnisDatei(p) {
+			if !istVideodatei(p) || (istErgebnisDatei(p) && !av1Erlaubt(p, e)) {
 				return nil
 			}
 			voll, err := filepath.Abs(p)
@@ -195,6 +201,13 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 
 	sort.Strings(gefunden)
 	return gefunden, nil
+}
+
+// av1Erlaubt: av1nachhevc nimmt auch frühere Ergebnisse ("film.av1.mp4").
+// Ob wirklich AV1 drin ist, entscheidet danach der Inhalt, nicht der Name
+// (KandidatPruefen, av1DateienSuchen) — ein Name kann auch falsch sein.
+func av1Erlaubt(pfad string, e Einstellungen) bool {
+	return e.av1NachHEVC
 }
 
 func istVideodatei(pfad string) bool {
@@ -216,11 +229,37 @@ func rohName(quellPfad string) string {
 // ergebnisName ist der Name des Ergebnisses ohne Kennung und Endung: seit
 // 0.14.0 der bereinigte Name der Quelle (namen.go), der alte nur dann, wenn
 // vom bereinigten nichts übrig bliebe.
+//
+// Kennungen am Namensende (".av1", ".h265", ".h264", ".remux") fallen weg,
+// auch mehrere hintereinander (seit 0.24.0, Nutzerwunsch 05.12.2026): Der
+// Name soll zeigen, was JETZT drin ist, nicht den Verlauf. Aus
+// "film.av1.mp4" wird so "film.h265.mp4", nie "film.av1.h265.mp4".
 func ergebnisName(quellPfad string) string {
-	if bereinigt := namenBereinigen(rohName(quellPfad)); bereinigt != "" {
+	roh := kennungenEntfernen(rohName(quellPfad))
+	if bereinigt := kennungenEntfernen(namenBereinigen(roh)); bereinigt != "" {
 		return bereinigt
 	}
+	if roh != "" {
+		return roh
+	}
 	return rohName(quellPfad)
+}
+
+// kennungenEntfernen nimmt alle Kennungen aus ergebnisSuffixe vom Ende eines
+// Namens, gross oder klein geschrieben ("Film.AV1.h265" -> "Film").
+func kennungenEntfernen(name string) string {
+	for {
+		gekuerzt := false
+		for _, suffix := range ergebnisSuffixe {
+			if len(name) > len(suffix) && strings.HasSuffix(strings.ToLower(name), suffix) {
+				name = name[:len(name)-len(suffix)]
+				gekuerzt = true
+			}
+		}
+		if !gekuerzt {
+			return name
+		}
+	}
 }
 
 // ZielPfadFuer liefert den Ort des Ergebnisses: ein Unterordner neben der
@@ -228,7 +267,7 @@ func ergebnisName(quellPfad string) string {
 // (ergebnisEndung).
 func ZielPfadFuer(quellPfad, endung string, e Einstellungen) string {
 	return filepath.Join(filepath.Dir(quellPfad), e.AusgabeOrdnerName,
-		ergebnisName(quellPfad)+zielSuffix+endung)
+		ergebnisName(quellPfad)+zielSuffixFuer(e)+endung)
 }
 
 // UmpackPfadFuer liefert den Ort eines umgepackten Ergebnisses:
@@ -261,6 +300,9 @@ func VorhandenesErgebnis(quellPfad string, e Einstellungen) string {
 		for _, suffix := range ergebnisSuffixe {
 			for _, endung := range ergebnisEndungen {
 				kandidat := filepath.Join(ausgabe, name+suffix+endung)
+				if gleicherPfad(kandidat, quellPfad) {
+					continue // av1nachhevc: die Quelle selbst ist kein fertiges Ergebnis
+				}
 				if _, err := os.Stat(kandidat); err == nil {
 					return kandidat
 				}
@@ -268,6 +310,12 @@ func VorhandenesErgebnis(quellPfad string, e Einstellungen) string {
 		}
 	}
 	return ""
+}
+
+func gleicherPfad(a, b string) bool {
+	voll1, err1 := filepath.Abs(a)
+	voll2, err2 := filepath.Abs(b)
+	return err1 == nil && err2 == nil && voll1 == voll2
 }
 
 // OriginalPfadFuer liefert den Ort, an den das Original wandert.
@@ -306,13 +354,25 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 		k.Grund = ErgebnisDa
 		return k
 	}
-	// Dolby Vision vor allem anderen: weder umwandeln noch umpacken, das
-	// Original bleibt, wie es ist (Nutzerwunsch 04.12.2026).
-	if info.DolbyVision {
+	// Dolby Vision vor allem anderen (Nutzerwunsch 04.12.2026): Profil 7 und
+	// 8 werden seit 0.24.0 zu HDR10 umgewandelt (dolbyVisionUmwandelbar), alle
+	// anderen bleiben, wie sie sind.
+	if info.DolbyVision && !dolbyVisionUmwandelbar(info.DolbyVisionProfil) {
 		k.Grund = DolbyVision
 		return k
 	}
-	if strings.EqualFold(info.VideoCodec, "av1") {
+	istAV1 := strings.EqualFold(info.VideoCodec, "av1")
+	if e.av1NachHEVC {
+		// av1nachhevc: nur AV1, und auch kleine oder schlanke Dateien — sie
+		// sollen ja auf dem Apple TV spielen, nicht kleiner werden.
+		if !istAV1 {
+			k.Grund = KeinAV1
+		} else if info.DauerSek < 1 {
+			k.Grund = ZuKurz
+		}
+		return k
+	}
+	if istAV1 && e.Codec == CodecAV1 {
 		k.Grund = SchonAV1
 		return k
 	}
@@ -336,6 +396,9 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 	// schlank, auf 1080p verkleinert aber gut zu verkleinern.
 	_, zielHoehe, _ := ergebnisMasseFuer(info, e)
 	boden := BitratenBodenKbps(zielHoehe, info.FPS)
+	if e.Codec == CodecHEVC {
+		boden = boden * hevcBodenFaktor / 100
+	}
 	if info.VideoBitrateKbps <= boden {
 		k.Grund = SchonSchlank
 		return k
@@ -381,6 +444,11 @@ func BitratenBodenKbps(hoehe int, fps float64) int {
 	}
 	return boden
 }
+
+// hevcBodenFaktor: H.265 braucht für dieselbe Qualität grob 20 bis 40 %
+// mehr Bits als AV1 (gemessen 04.12.2026: superfast 7 %, an körnigem
+// Filmmaterial erfahrungsgemäss mehr). Der Boden steigt deshalb um 30 %.
+const hevcBodenFaktor = 130
 
 // sparSchaetzungMB schätzt grob, wie viel Platz die Datei bringen könnte.
 // Dient nur dazu, die Warteschlange nach Ertrag zu sortieren — es ist

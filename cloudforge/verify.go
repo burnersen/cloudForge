@@ -113,7 +113,7 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 	pruefe("Datei vorhanden", true, fmt.Sprintf("%.0f MB", float64(groesse)/1024/1024))
 
 	// 2. Kleiner als die Quelle? Sonst war die ganze Mühe umsonst.
-	if mussKleinerSein {
+	if mussKleinerSein && !e.av1NachHEVC {
 		kleiner := ProzentKleiner(quelle.GroesseBytes, groesse)
 		if kleiner <= 0 {
 			pruefe("Kleiner geworden", false,
@@ -131,6 +131,24 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 	}
 	pruefe("Kopfdaten lesbar", true, neu.VideoCodec)
 
+	// Bildformat (seit 0.24.0): umgewandelt das eingestellte, umgepackt das
+	// der Quelle. H.265 in MP4 braucht die Apple-Kennung hvc1.
+	mp4 := istMP4(ergebnisPfad)
+	sollCodec := quelle.VideoCodec
+	if mussKleinerSein {
+		sollCodec = e.Codec
+	}
+	if !strings.EqualFold(neu.VideoCodec, sollCodec) {
+		pruefe("Bildformat stimmt", false, fmt.Sprintf("erwartet %s, im Ergebnis %s", sollCodec, neu.VideoCodec))
+		return ergebnis
+	}
+	if mp4 && neu.VideoCodec == "hevc" && neu.VideoKennung != hevcAppleKennung {
+		pruefe("Bildformat stimmt", false, fmt.Sprintf("H.265 mit Kennung %q statt %q - spielt auf Apple-Geraeten nicht",
+			neu.VideoKennung, hevcAppleKennung))
+		return ergebnis
+	}
+	pruefe("Bildformat stimmt", true, neu.VideoCodec+kennungText(neu.VideoKennung, mp4))
+
 	dauerDiff := abweichung(neu.DauerSek, quelle.DauerSek)
 	erlaubt := dauerToleranzFuer(quelle.DauerSek)
 	if dauerDiff > erlaubt {
@@ -142,17 +160,26 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 	pruefe("Spieldauer stimmt", true,
 		fmt.Sprintf("%.1f s Unterschied, erlaubt %.1f s", dauerDiff, erlaubt))
 
-	if len(neu.Tonspuren) != len(quelle.Tonspuren) {
+	// Tonspuren (seit 0.24.0): so viele, wie tonPlan vorsieht — meist eine
+	// mehr als die Quelle (AAC vorn) —, und die erste ist AAC.
+	sollTon := len(tonPlan(quelle.Tonspuren, mp4))
+	if len(neu.Tonspuren) != sollTon {
 		pruefe("Tonspuren vollstaendig", false,
-			fmt.Sprintf("Quelle hat %d, Ergebnis %d", len(quelle.Tonspuren), len(neu.Tonspuren)))
+			fmt.Sprintf("Quelle hat %d, erwartet %d, Ergebnis %d", len(quelle.Tonspuren), sollTon, len(neu.Tonspuren)))
 		return ergebnis
 	}
-	pruefe("Tonspuren vollstaendig", true, fmt.Sprintf("%d Spuren", len(neu.Tonspuren)))
+	if sollTon > 0 && neu.Tonspuren[0].Codec != "aac" {
+		pruefe("Tonspuren vollstaendig", false, "erste Tonspur ist "+neu.Tonspuren[0].Codec+" statt AAC")
+		return ergebnis
+	}
+	pruefe("Tonspuren vollstaendig", true, fmt.Sprintf("%d Spuren, erste AAC", len(neu.Tonspuren)))
 
 	// Nur die Anzahl zählt: eine MP4-Textspur kommt absichtlich als SRT an.
-	if len(neu.UntertitelCodecs) != len(quelle.UntertitelCodecs) {
+	// In MP4 fallen Bild-Untertitel weg (untertitelPlan).
+	sollUntertitel := len(untertitelPlan(quelle.UntertitelCodecs, quelle.UntertitelSprachen, mp4))
+	if len(neu.UntertitelCodecs) != sollUntertitel {
 		pruefe("Untertitel vollstaendig", false,
-			fmt.Sprintf("Quelle hat %d, Ergebnis %d", len(quelle.UntertitelCodecs), len(neu.UntertitelCodecs)))
+			fmt.Sprintf("Quelle hat %d, erwartet %d, Ergebnis %d", len(quelle.UntertitelCodecs), sollUntertitel, len(neu.UntertitelCodecs)))
 		return ergebnis
 	}
 	pruefe("Untertitel vollstaendig", true, fmt.Sprintf("%d Spuren", len(neu.UntertitelCodecs)))
@@ -278,4 +305,11 @@ func VollstaendigDekodierbar(ctx context.Context, pfad string, dauerSek float64,
 		return fmt.Errorf("Fehler beim Dekodieren: %s", letzteZeilen(meldung, 2))
 	}
 	return nil
+}
+
+func kennungText(kennung string, mp4 bool) string {
+	if !mp4 || kennung == "" {
+		return ""
+	}
+	return " (" + kennung + ")"
 }

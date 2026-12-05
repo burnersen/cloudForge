@@ -4,7 +4,8 @@
 
 Was CloudForge macht
 --------------------
-CloudForge wandelt Videos in das platzsparende Format AV1 um. Die Qualität
+CloudForge wandelt Videos in das platzsparende Format H.265 (HEVC, ab Werk)
+oder AV1 um. Die Qualität
 misst es dabei für jede Datei selbst nach (Auto-CQ), damit das Bild gut
 bleibt. Das Ergebnis ist meistens nur noch halb so groß oder kleiner.
 
@@ -65,7 +66,7 @@ TEIL 1 - SO BENUTZT DU ES (der Alltag)
      der ganze Verlauf - bei jeder Datei, wo alles liegt:
 
        FERTIG nach 44 Min: 0,86 GB statt 1,81 GB (52 % kleiner), VMAF 97,1
-       Ergebnis:  .../output/Urlaubsfilm.av1.mkv
+       Ergebnis:  .../output/Urlaubsfilm.h265.mp4
        Original:  .../originals/Urlaubsfilm.mp4
 
      Ganz unten steht die Bilanz - erst dieser Lauf, dann alle Läufe zusammen:
@@ -81,37 +82,81 @@ Wo liegt danach was?
 --------------------
 Neben jedem Video entstehen zwei Ordner:
 
-    output      das neue, kleine Video  (Name endet auf .av1.mkv)
+    output      das neue, kleine Video  (Name endet auf .h265.mp4)
     originals   dein altes Video - unverändert
 
-Beispiel: Aus  Daten/Film.mp4  wird  Daten/output/Film.av1.mkv,
+Beispiel: Aus  Daten/Film.mkv  wird  Daten/output/Film.h265.mp4,
           und  Film.mp4  liegt danach in  Daten/originals/
 
-Lohnt sich das Umwandeln nicht (die Datei ist schon AV1, kleiner als 720p,
+Der Name sagt immer, was drin ist, nie, was vorher drin war: Mit AV1 heißt
+das Ergebnis  Film.av1.mp4, mit MKV endet es auf .mkv. Wird  Film.av1.mp4
+nach H.265 umgewandelt, heißt das Ergebnis  Film.h265.mp4, nicht
+Film.av1.h265.mp4 (seit 0.24.0).
+
+Lohnt sich das Umwandeln nicht (bei codec=av1 ist die Datei schon AV1, kleiner als 720p,
 aus Halbbildern wie 1080i-TV-Aufnahmen, schon sehr schlank oder würde kaum
 kleiner), wird sie - wie bei NVENCForge - nur verlustfrei umgepackt: Das Bild bleibt genau gleich. Sie heißt
 dann zum Beispiel
-Daten/output/Film.h264.mkv  (die Endung nennt das alte Format), und das
+Daten/output/Film.h264.mp4  (die Endung nennt das Bildformat), und das
 Original wandert wie sonst nach "originals".
 
-Dateien mit Dolby Vision fasst CloudForge seit 0.23.0 gar nicht an: Ohne
-Dolby Vision zeigen sie oft falsche Farben. Sie bleiben, wo sie sind.
+Dolby Vision (seit 0.24.0): Profil 7 und 8 (Blu-ray, Streaming) haben eine
+HDR10-Grundschicht. CloudForge macht daraus ein HDR10-Video, das auf jedem
+HDR-Fernseher richtig aussieht; das Protokoll vermerkt es. Profil 5 hat
+keine solche Grundschicht und zeigt ohne Dolby Vision falsche Farben. Solche
+Dateien fasst CloudForge gar nicht an, sie bleiben, wo sie sind.
+
+H.265 ODER AV1 (seit 0.24.0)
+  Ab Werk entsteht H.265 (HEVC). Das spielen Apple TV 4K, iPhone, iPad, Mac,
+  Infuse, AirPlay und die meisten Fernseher. AV1 wird bei gleicher Qualität
+  etwa 10 % kleiner und ist schneller berechnet, spielt aber nicht überall:
+  Das Apple TV 4K zeigt bei AV1 zum Beispiel nur den Ton.
+  Festlegen mit einem Doppelklick auf das Symbol "CloudForge: Ausgabe
+  festlegen". Es fragt nacheinander:
+
+      Bildformat der Ergebnisse:  1 = H.265 (HEVC)   2 = AV1
+      Behaelter der Ergebnisse:   1 = MP4            2 = MKV
+
+  Nummer eintippen und Eingabetaste; die Eingabetaste allein behält den
+  bisherigen Wert. Das gilt dann für alle weiteren Läufe, auch für die
+  Automatik und den Zeitplan.
+  Tempo, gemessen auf 4 Kernen an 1080p mit 30 Bildern/s: H.265 rechnet
+  1,3-mal so schnell wie Echtzeit, AV1 2,15-mal. Hat der Rechner eine
+  Nvidia-Karte, die ffmpeg benutzen kann, nimmt CloudForge für H.265 von
+  selbst die Grafikkarte (NVENC).
+
+FERTIGE AV1-VIDEOS NACH H.265: av1nachhevc (seit 0.24.0)
+  Im Terminal in den Ordner wechseln, in dem die AV1-Videos liegen, und
+  eintippen:
+
+      cd ~/pCloudDrive/Daten/output
+      av1nachhevc
+
+  av1nachhevc zeigt zuerst, welche AV1-Videos es gefunden hat (es schaut in
+  die Datei, nicht auf den Namen), und fragt nach. Erst mit  j  und der
+  Eingabetaste geht es los. Jedes Video wird nach H.265 in MP4 umgewandelt
+  und als  Film.h265.mp4  in DENSELBEN Ordner gelegt. Das Bild wird dabei
+  höchstens 20 % größer als das AV1 (av1nachhevcMaxProzent in der
+  Einstellungsdatei), die Qualität so gut, wie es in dieser Grenze geht.
+  Gemessen an einem 1080p-Testclip: 3 % größer, VMAF-Mittel 94,5 gegen das
+  AV1. Das Original geht erst weg, wenn das Ergebnis geprüft am Ziel liegt,
+  und zwar so, wie originalBehandlung es sagt (ab Werk in "originals").
+  Unterordner fasst es nicht an. Abbrechen: Strg+C.
 
 MKV ODER MP4 (seit 0.21.0)
   Ab Werk speichert CloudForge die Ergebnisse seit 0.23.1 als MP4 (vorher
-  MKV), denn iPhone, iPad und Mac öffnen ohne Zusatz-App nur MP4. Ein Doppelklick auf das Symbol
-  "CloudForge: MKV/MP4 umschalten" wechselt zwischen beiden; das Fenster
-  sagt, was ab jetzt gilt. Mit MP4 heißen die Ergebnisse  Film.av1.mp4
-  bzw.  Film.h264.mp4. Das Bild ist in beiden dasselbe AV1, der Ton bleibt
-  1:1.
-  MP4 nimmt aber weniger auf als MKV. Eine Datei bleibt deshalb auch im
-  MP4-Betrieb MKV, wenn sie etwas enthält, das MP4 nicht verlustfrei
-  aufnehmen kann oder das iPhone nicht abspielt: Ton außer AAC, MP3, AC-3,
-  E-AC-3 oder ALAC (etwa DTS, TrueHD, Opus), Bild-Untertitel (Blu-ray,
-  DVD) oder Anhänge wie Schriften. Der Grund steht dann im Fenster und im
-  Protokoll ("Wird MKV statt MP4 - Grund: ..."). Text-Untertitel kommen
-  ins MP4-Textformat: Text und Zeiten bleiben, Gestaltung wie Schrift und
-  Farbe fällt weg.
+  MKV), denn iPhone, iPad und Mac öffnen ohne Zusatz-App nur MP4. Festlegen
+  mit dem Symbol "CloudForge: Ausgabe festlegen" (siehe oben). Das Bild ist
+  in beiden dasselbe.
+  Ton (seit 0.24.0): Die erste Tonspur ist immer AAC, das spielt jedes
+  Gerät und jeder Browser. Dahinter folgen die Originalspuren, soweit der
+  Behälter sie aufnimmt; in MP4 werden DTS, TrueHD, Opus und FLAC zu AAC.
+  MP4 nimmt weniger auf als MKV: Bild-Untertitel (Blu-ray, DVD) und
+  Anhänge wie Schriften fallen in MP4 weg (seit 0.24.0; vorher blieb die
+  Datei dann MKV). Das steht im Fenster und im Protokoll. Text-Untertitel
+  kommen ins MP4-Textformat mit Sprachangabe: Text und Zeiten bleiben,
+  Gestaltung wie Schrift und Farbe fällt weg. Wer die Bild-Untertitel
+  braucht, stellt MKV ein.
   Schon fertige Ergebnisse bleiben, wie sie sind - umgeschaltet wird nur
   für die Dateien, die danach drankommen.
 
@@ -123,14 +168,15 @@ FERTIGE MKV NACHTRÄGLICH ZU MP4 MACHEN: mkv2mp4 (seit 0.22.0)
 
   mkv2mp4 zeigt zuerst, welche MKV es gefunden hat, und fragt nach. Erst
   mit  j  und der Eingabetaste geht es los. Dann wird jede MKV verlustfrei
-  nach MP4 umgepackt (Bild und Ton bleiben genau gleich, nichts wird neu
-  berechnet - meist nur Sekunden bis wenige Minuten je Film) und in den
-  Unterordner "output" gelegt:  Film.av1.mkv  wird  output/Film.av1.mp4.
+  nach MP4 umgepackt (das Bild bleibt genau gleich, nichts wird neu
+  berechnet; fehlt vorn eine AAC-Tonspur, kommt eine dazu - meist nur
+  Sekunden bis wenige Minuten je Film) und in den Unterordner "output"
+  gelegt:  Film.av1.mkv  wird  output/Film.av1.mp4.
   Startest du es im Ordner "output", entsteht also output/output.
   Das ORIGINAL WIRD DANACH GELÖSCHT (in der pCloud: in den Papierkorb) -
   aber erst, wenn die MP4 geprüft und vollständig am Ziel liegt.
-  Was MP4 nicht aufnehmen kann (siehe oben, etwa DTS- oder Opus-Ton),
-  bleibt als MKV liegen; mkv2mp4 sagt, warum. Unterordner fasst es nicht an.
+  Was MP4 nicht aufnehmen kann (ein Bildformat wie MPEG-2), bleibt als MKV
+  liegen; mkv2mp4 sagt, warum. Unterordner fasst es nicht an.
   mkv2mp4 läuft auch, während CloudForge gerade umwandelt.
   Abbrechen: Strg+C - die angefangene Datei bleibt unangetastet.
 
@@ -138,7 +184,7 @@ Den Namen des Ergebnisses räumt CloudForge dabei auf, genau wie NVENCForge
 (seit 0.14.0): Leer- und Sonderzeichen werden zu Punkten, doppelte Punkte
 verschwinden, Angaben wie 720p oder 1080p stehen am Ende. Aus
 
-    Mein Film (2020) [1080p].mp4    wird    Mein.Film.2020.1080p.av1.mkv
+    Mein Film (2020) [1080p].mkv    wird    Mein.Film.2020.1080p.h265.mp4
 
 Das Original behält seinen Namen. Ergebnisse, die schon vorher unter dem
 alten Namen in "output" lagen, erkennt CloudForge weiter als erledigt.
@@ -183,7 +229,8 @@ TEIL 2 - WICHTIG ZU WISSEN
   Was schon ein Ergebnis im Ordner "output" hat, wird übersprungen; die
   Ordner "output" und "originals" und alles, was auf .av1.mkv, .h264.mkv,
   .h265.mkv oder .remux.mkv endet (ebenso mit .mp4 statt .mkv), fasst
-  CloudForge nie an. Eine Liste, was
+  CloudForge nie an (einzige Ausnahme: av1nachhevc, das du ausdrücklich
+  für AV1-Ergebnisse aufrufst). Eine Liste, was
   wann umgewandelt wurde, führt es nicht. Du kannst also ruhig einen ganzen
   Ordner mehrmals draufziehen.
   NOCHMAL UMWANDELN (zum Beispiel mit anderen Einstellungen): das Original
@@ -332,7 +379,7 @@ TEIL 5 - WENN ETWAS NICHT KLAPPT
     Messwerte. Das ist normal.
 
 "Da steht UEBERSPRUNGEN ... Quelle schon stark komprimiert."
-    Alles in Ordnung. Die Datei ist schon so klein, dass AV1 sie nicht mehr
+    Alles in Ordnung. Die Datei ist schon so klein, dass H.265 oder AV1 sie nicht mehr
     lohnend verkleinern kann, ohne sichtbar Qualität zu verlieren. Das
     Original bleibt, wie es ist, und wird beim nächsten Lauf nicht noch
     einmal versucht.
@@ -367,12 +414,33 @@ anderen Texteditor). Jede Einstellung ist darin erklärt. Die wichtigsten:
         loeschen     = Original wird gelöscht (spart sofort Platz)
         behalten     = Original bleibt, wo es ist
 
+    codec=hevc
+        hevc oder av1 (seit 0.24.0): welches Bildformat entsteht. hevc
+        (H.265) spielt fast überall, av1 ist etwas kleiner und schneller
+        berechnet. Am einfachsten festlegen mit dem Symbol "CloudForge:
+        Ausgabe festlegen" (siehe Teil 1, "H.265 oder AV1").
+
     container=mp4
         mkv oder mp4 (seit 0.21.0): in welcher "Hülle" das Ergebnis
         gespeichert wird. mp4 spielt auf iPhone und Mac ohne Zusatz-App.
-        Am einfachsten umschalten mit dem Symbol "CloudForge: MKV/MP4
-        umschalten". Was MP4 nicht verlustfrei aufnimmt, bleibt MKV (siehe
+        Festlegen ebenfalls mit dem Symbol "CloudForge: Ausgabe
+        festlegen". In MP4 fallen Bild-Untertitel und Anhänge weg (siehe
         Teil 1, "MKV oder MP4").
+
+    hevcPreset=superfast
+        Wie gründlich x265 rechnet (nur bei codec=hevc). Gemessen auf 4
+        Kernen bei gleicher Qualität: superfast 1,3x Echtzeit, faster gleich
+        groß, aber nur 1,0x, medium 7 % kleiner bei 0,65x, ultrafast 1,7x,
+        aber 30 % größer. superfast ist der beste Kompromiss.
+
+    keyframeSek=2
+        Alle wie viele Sekunden ein Schlüsselbild kommt (1 bis 10). Kleiner
+        = genaueres Spulen, etwas größere Datei.
+
+    av1nachhevcMaxProzent=120
+        Nur für av1nachhevc: So viel Prozent des AV1-Bildes darf das H.265-
+        Bild höchstens kosten (100 bis 300). Größer = bessere Qualität,
+        größere Datei.
 
     vmafPerzentil=5
         Woran CloudForge die Bildqualität misst (seit 0.19.0).
@@ -578,12 +646,12 @@ die vorherige Fassung danach als  cloudforge.ini.bak  daneben - dort stehen
 auch eigene Kommentare und unbekannte Zeilen, die in der aufgeräumten Datei
 fehlen. Eine vertippte Einstellung nennt CloudForge dabei beim Start.
 
-Ton, Untertitel, Kapitel und Anhänge (etwa Schriften) übernimmt CloudForge
+Ton: vorn eine AAC-Spur (seit 0.24.0), dahinter die Originalspuren.
+Untertitel, Kapitel und Anhänge (etwa Schriften) übernimmt CloudForge in MKV
 1:1. Nur Untertitel im MP4-Textformat kann MKV nicht aufnehmen - sie kommen
 als SRT an (gleicher Text, gleiche Zeiten). Ein eingebettetes Vorschaubild
 entfällt. Mit container=mp4 gilt das Umgekehrte: Text-Untertitel kommen ins
-MP4-Textformat, und Anhänge kann MP4 gar nicht aufnehmen - solche Dateien
-bleiben MKV.
+MP4-Textformat, Bild-Untertitel und Anhänge fallen weg.
 
 
 ===============================================================================
@@ -602,11 +670,17 @@ Alles, was die Symbole können, geht auch im Terminal:
     cloudforge -zeitplan an             alle 30 Minuten von selbst abarbeiten
     cloudforge -zeitplan aus            Zeitplan wieder ausschalten
     cloudforge -protokoll               Protokoll laufend ansehen
+    cloudforge -ausgabe                 Bildformat und Behälter abfragen
+                                        und festlegen (wie das Symbol)
+    cloudforge -codec hevc              ab jetzt H.265 erzeugen
+    cloudforge -codec av1               ... oder AV1 (umschalten wechselt)
     cloudforge -container mp4           Ergebnisse ab jetzt als MP4
     cloudforge -container mkv           ... wieder als MKV
-    cloudforge -container umschalten    wechseln (wie das Symbol)
+    cloudforge -container umschalten    wechseln
     mkv2mp4                             alle MKV im aktuellen Ordner nach
                                         MP4 umpacken, Originale löschen
+    av1nachhevc                         alle AV1-Videos im aktuellen Ordner
+                                        nach H.265 umwandeln
     cloudforge -hilfe                   alle Möglichkeiten
 
 Falls "cloudforge" allein nicht gefunden wird (direkt nach der Einrichtung,

@@ -4,7 +4,7 @@
 
 package main
 
-// CloudForge — wandelt Videos aus einem Cloud-Ordner nach AV1 um.
+// CloudForge — wandelt Videos aus einem Cloud-Ordner nach H.265 oder AV1 um.
 //
 // Aufrufe:
 //   cloudforge DATEI|ORDNER ...    verarbeitet genau das Uebergebene
@@ -15,6 +15,9 @@ package main
 //   cloudforge -zeitplan an|aus    alle 30 Minuten die Automatik im Hintergrund
 //   cloudforge -protokoll          zeigt das Protokoll laufend an
 //   cloudforge -container mkv|mp4|umschalten  Behaelter der Ergebnisse
+//   cloudforge -codec hevc|av1|umschalten     Bildformat der Ergebnisse
+//   cloudforge -ausgabe            fragt Bildformat und Behaelter ab
+//   cloudforge -av1nachhevc        AV1 im aktuellen Ordner nach H.265 (Befehl av1nachhevc)
 //   cloudforge -mkv2mp4            alle MKV im aktuellen Ordner nach MP4 (Befehl mkv2mp4)
 //   cloudforge -hilfe              erklaert die Aufrufe
 
@@ -33,7 +36,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.23.2"
+const appVersion = "0.24.0"
 
 func main() {
 	err := starten()
@@ -59,6 +62,9 @@ func starten() error {
 	protokollZeigen := flag.Bool("protokoll", false, "das Protokoll laufend ansehen")
 	container := flag.String("container", "", "mkv, mp4 oder umschalten: Behaelter der Ergebnisse festlegen")
 	mkv2mp4 := flag.Bool("mkv2mp4", false, "alle MKV im aktuellen Ordner verlustfrei nach MP4 umpacken")
+	codec := flag.String("codec", "", "hevc, av1 oder umschalten: Bildformat der Ergebnisse festlegen")
+	ausgabe := flag.Bool("ausgabe", false, "Bildformat und Behaelter abfragen und festlegen")
+	av1NachHEVC := flag.Bool("av1nachhevc", false, "alle AV1-Videos im aktuellen Ordner nach H.265 umwandeln")
 	hilfe := flag.Bool("hilfe", false, "Erklaerung der Aufrufe")
 	iniPfad := flag.String("ini", standardINIPfad(), "Pfad zur Einstellungsdatei")
 	flag.Parse()
@@ -90,14 +96,29 @@ func starten() error {
 	if *container != "" {
 		return ContainerSchalten(*iniPfad, e, *container)
 	}
+	if *codec != "" {
+		return CodecSchalten(*iniPfad, e, *codec)
+	}
+	if *ausgabe {
+		if !eingabeVomTerminal() {
+			return Hinweis("-ausgabe fragt nach - bitte in einem Terminal aufrufen")
+		}
+		return AusgabeFestlegen(*iniPfad, e, os.Stdin)
+	}
 	if *protokollZeigen {
 		ctx, aufhoeren := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		defer aufhoeren()
 		return ProtokollVerfolgen(ctx, ProtokollOrdner(e), os.Stdout)
 	}
 
+	if *av1NachHEVC {
+		e = av1NachHEVCEinstellungen(e)
+	}
 	if err := WerkzeugePruefen(e); err != nil {
 		return err
+	}
+	if e.Codec == CodecHEVC {
+		e.hevcEncoderAktiv = hevcEncoderWaehlen(e)
 	}
 	// Ab hier wird gerechnet: der Mensch am Rechner hat Vorrang (vorrang_linux.go).
 	defer sitzungZurueckstellen()()
@@ -105,6 +126,11 @@ func starten() error {
 	// mkv2mp4 läuft ohne Sperre, auch neben einem CloudForge-Lauf (mkv2mp4.go).
 	if *mkv2mp4 {
 		return mkv2mp4Starten(flag.Args(), e)
+	}
+	if *av1NachHEVC {
+		ctx, aufhoeren := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer aufhoeren()
+		return av1NachHEVCStarten(ctx, flag.Args(), e)
 	}
 
 	switch *zeitplan {
@@ -421,10 +447,10 @@ func zeigeDateiErgebnis(anz *Anzeige, ergebnis DateiErgebnis) {
 
 	switch eintrag.Status {
 	case StatusErledigt:
-		anz.Zeile("  FERTIG nach %s: %s statt %s (%s %% kleiner), %s",
+		anz.Zeile("  FERTIG nach %s: %s statt %s (%s), %s",
 			uhrText(ergebnis.Dauer),
 			groesseText(eintrag.ErgebnisBytes), groesseText(eintrag.QuelleBytes),
-			komma(ProzentKleiner(eintrag.QuelleBytes, eintrag.ErgebnisBytes), 0),
+			aenderungText(eintrag.QuelleBytes, eintrag.ErgebnisBytes, false),
 			vmafText(eintrag.VMAF, eintrag.VMAFMittel))
 		wohinZeigen(anz, ergebnis)
 
@@ -456,15 +482,32 @@ func wohinZeigen(anz *Anzeige, ergebnis DateiErgebnis) {
 	}
 }
 
+// aenderungText nennt die Grössenänderung mit dem richtigen Vorzeichen:
+// "12 % kleiner" oder "3 % groesser" (kurz: "–12 %" oder "+3 %"). Grösser
+// kann ein Ergebnis bei av1nachhevc werden; vorher stand dort "–-3 %".
+func aenderungText(quelleBytes, ergebnisBytes int64, kurz bool) string {
+	prozent := ProzentKleiner(quelleBytes, ergebnisBytes)
+	switch {
+	case kurz && prozent < 0:
+		return "+" + komma(-prozent, 0) + " %"
+	case kurz:
+		return "–" + komma(prozent, 0) + " %"
+	case prozent < 0:
+		return komma(-prozent, 0) + " % groesser"
+	default:
+		return komma(prozent, 0) + " % kleiner"
+	}
+}
+
 // kurzErgebnis fasst eine Datei in einer Zeile für den Verlauf der
 // Übersicht zusammen.
 func kurzErgebnis(ergebnis DateiErgebnis) string {
 	eintrag := ergebnis.Eintrag
 	switch eintrag.Status {
 	case StatusErledigt:
-		return fmt.Sprintf("%s → %s  (–%s %%)  %s  in %s",
+		return fmt.Sprintf("%s → %s  (%s)  %s  in %s",
 			groesseText(eintrag.QuelleBytes), groesseText(eintrag.ErgebnisBytes),
-			komma(ProzentKleiner(eintrag.QuelleBytes, eintrag.ErgebnisBytes), 0),
+			aenderungText(eintrag.QuelleBytes, eintrag.ErgebnisBytes, true),
 			vmafText(eintrag.VMAF, eintrag.VMAFMittel), uhrText(ergebnis.Dauer))
 	case StatusUmgepackt:
 		return fmt.Sprintf("%s → %s  umgepackt (lohnt nicht)  in %s",
@@ -533,7 +576,7 @@ func eineDateiAnalysieren(ctx context.Context, anz *Anzeige, nummer, gesamt int,
 		uhrText(time.Duration(info.DauerSek)*time.Second))
 
 	// Wie im echten Lauf (KandidatPruefen): Unter 720p wird gar nicht gemessen.
-	if info.DolbyVision {
+	if info.DolbyVision && !dolbyVisionUmwandelbar(info.DolbyVisionProfil) {
 		anz.Zeile("  Wuerde UEBERSPRUNGEN: %s", DolbyVision)
 		return nil
 	}
@@ -654,6 +697,9 @@ func fehlendeBausteine(ffmpegPfad string) ([]string, error) {
 	}
 	if !strings.Contains(string(encoder), "libsvtav1") {
 		fehlend = append(fehlend, "libsvtav1 (der AV1-Encoder)")
+	}
+	if !strings.Contains(string(encoder), encoderX265) {
+		fehlend = append(fehlend, "libx265 (der H.265-Encoder)")
 	}
 	return fehlend, nil
 }
@@ -844,17 +890,29 @@ AUFRUFE IM TERMINAL
   cloudforge -protokoll          zeigt laufend, was CloudForge tut - auch im
                                  Hintergrund (Symbol "Protokoll ansehen").
 
-  cloudforge -container mp4      speichert Ergebnisse ab jetzt als MP4 (spielt
-                                 auf dem iPhone ohne Zusatz-App), "mkv" wieder
-                                 als MKV, "umschalten" wechselt (Symbol
-                                 "MKV/MP4 umschalten"). Das Bild bleibt AV1.
+  cloudforge -ausgabe            fragt, ob Ergebnisse H.265 oder AV1 werden
+                                 und ob MP4 oder MKV (Symbol "Ausgabe
+                                 festlegen"). Gilt ab dem naechsten Start.
+  cloudforge -codec hevc|av1     legt nur das Bildformat fest, "umschalten"
+                                 wechselt.
+  cloudforge -container mp4      legt nur den Behaelter fest: MP4 (spielt auf
+                                 Apple-Geraeten und im Browser) oder "mkv";
+                                 "umschalten" wechselt.
+
+  av1nachhevc                    wandelt alle AV1-Videos im aktuellen Ordner
+                                 nach H.265 um (auch fruehere Ergebnisse wie
+                                 film.av1.mp4) und legt sie als film.h265.mp4
+                                 daneben. Das Original geht erst nach
+                                 bestandener Pruefung weg, wie in der INI
+                                 eingestellt (originals-Ordner, Papierkorb
+                                 oder behalten). Fragt vorher nach.
 
   mkv2mp4                        packt alle MKV im aktuellen Ordner verlustfrei
                                  nach MP4 um, legt sie in den Unterordner
                                  "output" und loescht danach die Originale
                                  (fragt vorher nach). Laeuft auch neben einem
-                                 CloudForge-Lauf. Was MP4 nicht aufnehmen
-                                 kann, bleibt als MKV liegen.
+                                 CloudForge-Lauf. Ton, den MP4 nicht aufnimmt,
+                                 wird AAC; Bild-Untertitel fallen weg.
 
   cloudforge -ini PFAD           andere Einstellungsdatei benutzen.
   cloudforge -hilfe              diese Uebersicht.
@@ -866,7 +924,8 @@ SO ARBEITET ES
 
   Die groessten Dateien kommen zuerst dran - sie bringen den meisten Platz.
 
-  Uebersprungen wird, was schon AV1 ist, was bereits ein Ergebnis hat und
+  Uebersprungen wird, was bereits ein Ergebnis hat, mit codec=av1 auch,
+  was schon AV1 ist (H.265-Quellen werden mit codec=hevc neu gerechnet), und
   was sich nicht lohnt: Wird eine Datei nicht mindestens um
   mindestErsparnisProzent kleiner, bleibt das Original (das steht schon
   nach der Qualitaetsmessung fest, nicht erst nach dem Umwandeln).

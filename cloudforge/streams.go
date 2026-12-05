@@ -66,6 +66,14 @@ type VideoInfo struct {
 	// UntertitelCodecs nennt je Untertitelspur ihr Format (z. B. "subrip",
 	// "mov_text"), in der Reihenfolge der Datei.
 	UntertitelCodecs []string
+	// UntertitelSprachen: die Sprache je Untertitelspur (wie in der Datei,
+	// leer wenn keine), gleiche Reihenfolge wie UntertitelCodecs.
+	UntertitelSprachen []string
+
+	// VideoKennung ist die Kennung der Filmspur im Behälter (codec_tag_string),
+	// etwa "hvc1" oder "hev1" bei H.265 in MP4. Geprüft wird sie nach dem
+	// Kodieren (verify.go): mit hev1 spielen Apple-Geräte nicht.
+	VideoKennung string
 
 	// Anhaenge zählt eingebettete Dateien (in MKV meist Schriften für
 	// gestaltete Untertitel). MP4 kann keine aufnehmen (container.go).
@@ -79,9 +87,10 @@ type VideoInfo struct {
 	Halbbilder bool
 
 	// DolbyVisionProfil ist das Dolby-Vision-Profil der Filmspur, 0 = keins.
-	// Ohne die Dolby-Vision-Zusatzdaten zeigt etwa Profil 5 falsche Farben,
-	// und AV1 mit Dolby Vision spielt kaum ein Gerät. Solche Dateien werden
-	// seit 0.23.0 übersprungen (Nutzerwunsch 04.12.2026).
+	// Ohne die Dolby-Vision-Zusatzdaten zeigt Profil 5 falsche Farben (es hat
+	// keine HDR10-Grundschicht) - solche Dateien werden übersprungen. Profil
+	// 7 und 8 haben eine HDR10-Grundschicht und werden seit 0.24.0 zu HDR10
+	// umgewandelt, mit Zeile im Protokoll (codec.go, Nutzerwunsch 05.12.2026).
 	DolbyVision       bool
 	DolbyVisionProfil int
 }
@@ -110,6 +119,7 @@ type probeStream struct {
 	Index        int                `json:"index"`
 	CodecType    string             `json:"codec_type"`
 	CodecName    string             `json:"codec_name"`
+	CodecTag     string             `json:"codec_tag_string"`
 	Width        int                `json:"width"`
 	Height       int                `json:"height"`
 	Channels     int                `json:"channels"`
@@ -235,6 +245,7 @@ func ausProbe(dateiPfad string, roh probeAusgabe) (VideoInfo, error) {
 			}
 			videoGefunden = true
 			info.VideoCodec = s.CodecName
+			info.VideoKennung = s.CodecTag
 			info.Breite = s.Width
 			info.Hoehe = s.Height
 			info.FPS = bildrateLesen(s.AvgFrameRate)
@@ -258,6 +269,7 @@ func ausProbe(dateiPfad string, roh probeAusgabe) (VideoInfo, error) {
 
 		case "subtitle":
 			info.UntertitelCodecs = append(info.UntertitelCodecs, s.CodecName)
+			info.UntertitelSprachen = append(info.UntertitelSprachen, s.Tags["language"])
 
 		case "attachment":
 			info.Anhaenge++

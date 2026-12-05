@@ -183,6 +183,8 @@ func TestINIHinUndZurueck(t *testing.T) {
 		QuellOrdner: []string{"/a", "/b c"}, ArbeitsOrdner: "/arbeit",
 		AusgabeOrdnerName: "aus", OriginalOrdnerName: "orig",
 		OriginalBehandlung: OriginalLoeschen, Container: ContainerMP4,
+		Codec: CodecAV1, HEVCPreset: "slow", HEVCEncoder: hevcEncoderX265,
+		HEVCAnkerNiedrig: 16, HEVCAnkerHoch: 28, HEVCCRFMin: 10, HEVCCRFMax: 40, KeyframeSek: 3, AV1NachHEVCMaxProzent: 135,
 		Preset: 7, Kerne: 3, ParallelDateien: 2, Bittiefe: 8, VarianceBoost: true, Tune0: true,
 		VarianceBoostStaerke: 3, VarianceOktil: 7, FilmKorn: 6,
 		ZielVMAF: 95.5, VMAFPerzentil: 10, ZielVMAFPerzentil: 91.5,
@@ -388,6 +390,7 @@ func TestSvtParameterNennenNurEingeschalteteSchalter(t *testing.T) {
 	}
 	for _, fall := range faelle {
 		e := standardWerte()
+		e.Codec = CodecAV1
 		e.VarianceBoost, e.Tune0 = fall.varianceBoost, fall.tune0
 		e.VarianceBoostStaerke, e.VarianceOktil = fall.staerke, fall.oktil
 
@@ -456,6 +459,7 @@ func TestVarianceReglerLesen(t *testing.T) {
 // sonst sähe es aus, als hätten sie gewirkt.
 func TestEinstellungenTextNenntFeinreglerNurMitVarianceBoost(t *testing.T) {
 	e := standardWerte()
+	e.Codec = CodecAV1
 	e.VarianceBoost = false // ab Werk an (seit 0.19.0)
 	e.VarianceBoostStaerke, e.VarianceOktil = 3, 7
 

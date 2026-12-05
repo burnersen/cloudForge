@@ -95,8 +95,12 @@ type EncodeAuftrag struct {
 
 	// UntertitelCodecs nennt je Untertitelspur der Quelle ihr Format, in der
 	// Reihenfolge der Datei (aus VideoInfo). Danach richtet sich, welche
-	// Spur 1:1 kopiert und welche übertragen wird.
-	UntertitelCodecs []string
+	// Spur 1:1 kopiert und welche übertragen wird. UntertitelSprachen und
+	// Tonspuren ebenso aus VideoInfo (ton.go). Fehlen die Tonspuren, wird der
+	// Ton wie bis 0.23.x 1:1 kopiert.
+	UntertitelCodecs   []string
+	UntertitelSprachen []string
+	Tonspuren          []Tonspur
 
 	// QuellBildCodec ist das Format der Filmspur der Quelle (aus VideoInfo).
 	// Gebraucht wird es nur beim Umpacken nach MP4: H.265 bekommt dann die
@@ -119,15 +123,27 @@ type EncodeAuftrag struct {
 // videoArgumente sind die Encoder-Einstellungen, die für jeden Lauf gelten —
 // für die Auto-CQ-Proben genauso wie für die ganze Datei. Nur so misst die
 // Probe, was die Datei später wirklich bekommt. Einzige Ausnahme ist das
-// Filmkorn (mitFilmKorn), siehe svtParameter.
+// Filmkorn (mitFilmKorn), siehe svtParameter. Seit 0.24.0 entscheidet
+// codec zwischen H.265 (hevcArgumente) und AV1.
 func videoArgumente(crf int, e Einstellungen, mitFilmKorn bool) []string {
-	return []string{
+	if e.Codec == CodecHEVC {
+		return hevcArgumente(crf, e)
+	}
+	args := []string{
 		"-c:v", videoCodec,
 		"-preset", strconv.Itoa(e.Preset),
 		"-crf", strconv.Itoa(crf),
 		"-pix_fmt", zielPixelFormat(e),
 		"-svtav1-params", svtParameter(e, mitFilmKorn),
 	}
+	// Schlüsselbilder höchstens alle keyframeSek (seit 0.24.0): SVT-AV1 setzt
+	// sonst nur etwa alle 5 Sekunden eines, und verlustfreies Schneiden
+	// springt so weit zurück.
+	if g := keyframeAbstand(e.bildRate, e.KeyframeSek); g > 0 {
+		args = append(args, "-g", strconv.Itoa(g))
+	}
+	// Dolby Vision nicht weiterschreiben: das Ergebnis ist HDR10 (codec.go).
+	return append(args, "-dolbyvision", "0")
 }
 
 // svtParameter baut die SVT-AV1-eigenen Einstellungen zusammen. Die beiden
@@ -170,31 +186,6 @@ func svtParameter(e Einstellungen, mitFilmKorn bool) string {
 	return strings.Join(teile, ":")
 }
 
-// untertitelArgumente kopiert in MKV jede Untertitelspur 1:1 — ausser dem
-// MP4-Textformat, das nach SRT übertragen wird (siehe untertitelMP4Text).
-// Andere Formate (ASS mit Gestaltung, Bild-Untertitel) kann MKV so aufnehmen,
-// wie sie sind. In MP4 geht nur das MP4-Textformat; dorthin kommen nur Dateien
-// mit Textuntertiteln (mp4Hindernis), die dafür übertragen werden.
-// Jede Spur bekommt ihre eigene Angabe, damit keine allgemeine Regel eine
-// einzelne überdecken kann.
-func untertitelArgumente(codecs []string, mp4 bool) []string {
-	if len(codecs) == 0 {
-		return []string{"-c:s", "copy"}
-	}
-	args := make([]string, 0, 2*len(codecs))
-	for nummer, codec := range codecs {
-		behandlung := "copy"
-		switch {
-		case mp4 && codec != untertitelMP4Text:
-			behandlung = untertitelMP4Text
-		case !mp4 && codec == untertitelMP4Text:
-			behandlung = untertitelSRT
-		}
-		args = append(args, fmt.Sprintf("-c:s:%d", nummer), behandlung)
-	}
-	return args
-}
-
 // EncodeArgumente baut die vollständige ffmpeg-Befehlszeile.
 func EncodeArgumente(auftrag EncodeAuftrag, e Einstellungen) []string {
 	args := []string{"-nostdin", "-y", "-i", auftrag.Quelle}
@@ -210,16 +201,21 @@ func EncodeArgumente(auftrag EncodeAuftrag, e Einstellungen) []string {
 	// ohne sie zeigt ein Player die Untertitel in einer falschen Schrift.
 	// MP4 kann keine aufnehmen; dorthin kommen nur Dateien ohne (mp4Hindernis).
 	mp4 := istMP4(auftrag.Ziel)
-	args = append(args, "-map", alleFilmspuren, "-map", "0:a?", "-map", "0:s?")
+	args = append(args, "-map", alleFilmspuren)
+	// Ton (seit 0.24.0, ton.go): erste Spur AAC, danach die Originale.
+	if auftrag.Tonspuren == nil {
+		args = append(args, "-map", "0:a?", "-c:a", "copy")
+	} else {
+		args = append(args, tonArgumente(tonPlan(auftrag.Tonspuren, mp4))...)
+	}
+	args = append(args, untertitelArgumente(untertitelPlan(auftrag.UntertitelCodecs, auftrag.UntertitelSprachen, mp4))...)
 	if !mp4 {
 		args = append(args, "-map", "0:t?")
 	}
 	args = append(args, "-map_metadata", "0", "-map_chapters", "0")
+	bildCodec := auftrag.QuellBildCodec
 	if auftrag.Umpacken {
 		args = append(args, "-c:v", "copy")
-		if mp4 && auftrag.QuellBildCodec == "hevc" {
-			args = append(args, "-tag:v:0", hevcAppleKennung)
-		}
 	} else {
 		if auftrag.Verkleinern != "" {
 			args = append(args, "-vf", auftrag.Verkleinern)
@@ -227,13 +223,13 @@ func EncodeArgumente(auftrag EncodeAuftrag, e Einstellungen) []string {
 		args = append(args, videoArgumente(auftrag.CRF, e, auftrag.MitFilmKorn)...)
 		args = append(args, auftrag.Farbangaben...)
 		args = append(args, "-enc_time_base:v", zeitbasisDerQuelle)
+		bildCodec = e.Codec
 	}
-	// Ton immer 1:1 (seit 0.14.0, Nutzerwunsch): ein zweites Mal
-	// verlustbehaftet zu kodieren kostet nur Qualität, und MKV nimmt jede
-	// Tonspur so auf, wie sie ist. In MP4 kommen nur Dateien, deren Ton dort
-	// unverändert hineinpasst (mp4Hindernis).
-	args = append(args, "-c:a", "copy")
-	args = append(args, untertitelArgumente(auftrag.UntertitelCodecs, mp4)...)
+	// H.265 in MP4 braucht die Apple-Kennung hvc1 — mit hev1 spielen iPhone,
+	// Apple TV und AirPlay nicht (hevcAppleKennung).
+	if mp4 && bildCodec == "hevc" {
+		args = append(args, "-tag:v:0", hevcAppleKennung)
+	}
 	if mp4 {
 		// Das Inhaltsverzeichnis der Datei an den Anfang: Sonst muss ein
 		// Player, der aus der Cloud abspielt, erst das Dateiende laden.

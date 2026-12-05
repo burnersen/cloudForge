@@ -116,9 +116,15 @@ func TestVariableBildrateBehaeltAlleBilder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, endung := range []string{endungMKV, endungMP4} {
-		ergebnis := filepath.Join(ordner, "ergebnis"+endung)
-		auftrag := EncodeAuftrag{Quelle: quelle, Ziel: ergebnis, CRF: 55}
+	// Beide Codecs (seit 0.24.0); x265 kennt CRF nur bis 51.
+	for _, fall := range []struct {
+		codec, endung string
+		crf           int
+	}{{CodecAV1, endungMKV, 55}, {CodecAV1, endungMP4, 55}, {CodecHEVC, endungMKV, 40}, {CodecHEVC, endungMP4, 40}} {
+		e.Codec = fall.codec
+		endung := fall.codec + fall.endung
+		ergebnis := filepath.Join(ordner, "ergebnis-"+fall.codec+fall.endung)
+		auftrag := EncodeAuftrag{Quelle: quelle, Ziel: ergebnis, CRF: fall.crf}
 		if err := Kodieren(ctx, auftrag, e, info.DauerSek, nil); err != nil {
 			t.Fatalf("%s: %v", endung, err)
 		}
@@ -139,7 +145,8 @@ func TestVariableBildrateBehaeltAlleBilder(t *testing.T) {
 	// Bild, die Spieldauer bleibt gleich — die Kette muss durchfallen.
 	halb := filepath.Join(ordner, "halb.mkv")
 	kuerzen := exec.Command(ffmpeg, "-nostdin", "-loglevel", "error", "-i", quelle,
-		"-map", "0:v", "-map", "0:a", "-c:a", "copy", "-c:v", "libx264", "-preset", "ultrafast",
+		"-map", "0:v", "-map", "0:a", "-c:a", "copy", "-c:v", "libx265", "-preset", "ultrafast",
+		"-x265-params", "log-level=error",
 		"-vf", "select='not(between(n,60,299)*mod(n,2))'", "-fps_mode", "passthrough", halb)
 	if ausgabe, err := kuerzen.CombinedOutput(); err != nil {
 		t.Fatalf("gekuerztes Video nicht erzeugbar: %v (%s)", err, ausgabe)

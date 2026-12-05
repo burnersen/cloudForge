@@ -91,7 +91,7 @@ func StarterAnlegen() error {
 	fmt.Println("  \"CloudForge: Dateien umwandeln\"    - Videos oder Ordner mit der Maus darauf ziehen")
 	fmt.Println("  \"CloudForge: Automatik\"            - arbeitet einen festen Ordner ab")
 	fmt.Println("  \"CloudForge: Protokoll ansehen\"    - zeigt laufend, was CloudForge tut")
-	fmt.Println("  \"CloudForge: MKV/MP4 umschalten\"   - Ergebnisse als MKV oder als MP4 (iPhone)")
+	fmt.Println("  \"CloudForge: Ausgabe festlegen\"    - H.265 oder AV1, MP4 oder MKV")
 	if !alleVertraut {
 		fmt.Println()
 		fmt.Println("Falls der Desktop beim ersten Mal nachfragt, ob er dem Starter")
@@ -242,15 +242,15 @@ Terminal=true
 Categories=AudioVideo;Video;
 `
 
-	// Seit 0.21.0: Jeder Klick wechselt zwischen MKV und MP4; das Fenster
-	// sagt, was ab jetzt gilt.
+	// Seit 0.24.0 (vorher "MKV/MP4 umschalten"): fragt Bildformat und
+	// Behälter ab. Gleicher Dateiname, damit das alte Symbol ersetzt wird.
 	container := `[Desktop Entry]
 Type=Application
 Version=1.0
-Name=CloudForge: MKV/MP4 umschalten
-Comment=Ergebnisse als MKV oder als MP4 (spielt auf dem iPhone) speichern - das Bild bleibt AV1
-Exec=` + huellePfad + ` -container ` + containerUmschalten + `
-Icon=view-refresh
+Name=CloudForge: Ausgabe festlegen
+Comment=Ergebnisse als H.265 oder AV1, als MP4 oder MKV speichern
+Exec=` + huellePfad + ` -ausgabe
+Icon=preferences-system
 Terminal=true
 Categories=AudioVideo;Video;
 `

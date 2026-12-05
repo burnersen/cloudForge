@@ -163,6 +163,15 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 		})
 	}
 	info := kandidat.Info
+	if !kandidat.NurUmpacken() {
+		// Bildrate, 10 Bit für HDR, HDR10-Angaben: gilt für Messproben und
+		// den finalen Encode gleichermassen (seit 0.24.0, codec.go).
+		e = einstellungenFuerDatei(e, info, HDRAngabenLesen(e.FFprobePfad, quellPfad, info))
+		if info.DolbyVision {
+			anz.Zeile("  Dolby Vision Profil %d: wird als %s umgewandelt, die Dolby-Vision-Zusatzdaten entfallen.",
+				info.DolbyVisionProfil, hdrName(info))
+		}
+	}
 
 	bilder := info.DauerSek * info.FPS
 	erfahrung := a.erfahrung()
@@ -242,14 +251,18 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	// Stunde gerechnet wird. Am 25.09.2026 lief eine dünne Quelle 20 Minuten,
 	// bis die Anzeige zeigte, dass sie grösser wird. Dann nur umpacken. Knapp
 	// an der Schwelle entscheidet seit 0.13.0 die genauere Grössenprobe.
-	erwartet, ok, err := ersparnisVorhersagen(ctx, anz, schrittMessen, schritteGesamt,
-		lokaleQuelle, info, autoCQ, arbeitsplatz, e)
-	if err != nil {
-		return fehler("Groessenprobe", err)
-	}
-	if ok && erwartet < e.MindestErsparnisProzent {
-		umpacken.grund = lohntNichtText(erwartet, e.MindestErsparnisProzent)
-		return a.umpackenUndAblegen(ctx, umpacken)
+	// Bei av1nachhevc gilt keine Mindestersparnis, die Grössenprobe spart
+	// dort nur Zeit ein (gemessen: 1 Minute je Datei).
+	if !e.av1NachHEVC {
+		erwartet, ok, err := ersparnisVorhersagen(ctx, anz, schrittMessen, schritteGesamt,
+			lokaleQuelle, info, autoCQ, arbeitsplatz, e)
+		if err != nil {
+			return fehler("Groessenprobe", err)
+		}
+		if ok && erwartet < e.MindestErsparnisProzent {
+			umpacken.grund = lohntNichtText(erwartet, e.MindestErsparnisProzent)
+			return a.umpackenUndAblegen(ctx, umpacken)
+		}
 	}
 
 	// 3. Die ganze Datei umwandeln. Die Notbremse verhindert, dass ein
@@ -266,17 +279,23 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 
 	endung := a.endungWaehlen(info, false)
 	zielPfad := ZielPfadFuer(quellPfad, endung, e)
+	if !istMP4(zielPfad) && e.Codec == CodecHEVC {
+		anz.Zeile("  Hinweis: H.265 in MKV spielt das Apple TV nur mit Infuse, nicht per AirPlay oder im Browser.")
+	}
 
 	anz.Schritt(schrittWandeln, schritteGesamt, "Umwandeln")
 	lokalesErgebnis := filepath.Join(arbeitsplatz, "ergebnis"+endung)
 	auftrag := EncodeAuftrag{
-		Quelle:           lokaleQuelle,
-		Ziel:             lokalesErgebnis,
-		CRF:              autoCQ.CRF,
-		UntertitelCodecs: info.UntertitelCodecs,
-		Verkleinern:      verkleinernFilter(info, e),
-		Farbangaben:      farbArgumente(info),
-		MitFilmKorn:      true, // nur hier, nie in den Proben (filmKorn=0 = aus)
+		Quelle:             lokaleQuelle,
+		Ziel:               lokalesErgebnis,
+		CRF:                autoCQ.CRF,
+		UntertitelCodecs:   info.UntertitelCodecs,
+		UntertitelSprachen: info.UntertitelSprachen,
+		Tonspuren:          info.Tonspuren,
+		QuellBildCodec:     info.VideoCodec,
+		Verkleinern:        verkleinernFilter(info, e),
+		Farbangaben:        farbArgumente(info),
+		MitFilmKorn:        true, // nur hier, nie in den Proben (filmKorn=0 = aus)
 	}
 	if err := Kodieren(encodeCtx, auftrag, e, info.DauerSek, anz.Stand); err != nil {
 		return fehler("Umwandeln fehlgeschlagen", err)
@@ -290,7 +309,7 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	// Das steht VOR der Prüfkette: die würde ein grösseres Ergebnis sonst als
 	// Fehler werten, statt es durch das Umpacken zu ersetzen.
 	gespartProzent := ProzentKleiner(info.GroesseBytes, ergebnisBytes)
-	if gespartProzent < e.MindestErsparnisProzent {
+	if gespartProzent < e.MindestErsparnisProzent && !e.av1NachHEVC {
 		os.Remove(lokalesErgebnis)
 		umpacken.grund = fmt.Sprintf("umgewandelt nur %.1f%% kleiner, verlangt sind %.0f%%",
 			gespartProzent, e.MindestErsparnisProzent)
@@ -346,6 +365,11 @@ func (a *Ablauf) endungWaehlen(info VideoInfo, umpacken bool) string {
 	if mkvGrund != "" {
 		a.Anzeige.Zeile("  Wird MKV statt MP4 - Grund: %s.", mkvGrund)
 	}
+	// Was mit Ton und Untertiteln geschieht, wo es vom Kopieren abweicht
+	// (seit 0.24.0, ton.go) — Fenster und Protokoll.
+	for _, hinweis := range spurenHinweise(info, endung == endungMP4) {
+		a.Anzeige.Zeile("  %s.", hinweis)
+	}
 	return endung
 }
 
@@ -398,6 +422,20 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 		return fertig(fehlerEintrag(u.info.GroesseBytes, meldung, err))
 	}
 
+	// Nur umpacken behielte das Bild, wie es ist. Bei Dolby Vision und bei
+	// av1nachhevc ist genau das nicht gewollt: dann bleibt das Original.
+	if u.info.DolbyVision || e.av1NachHEVC {
+		warum := "Dolby Vision bliebe erhalten"
+		if e.av1NachHEVC {
+			warum = "das Bild bliebe AV1"
+		}
+		return fertig(Eintrag{
+			Status:      StatusUebersprungen,
+			QuelleBytes: u.info.GroesseBytes,
+			Meldung:     "lohnt nicht umzuwandeln: " + u.grund + " - und nur umpacken hilft nicht (" + warum + ") - Original bleibt",
+		})
+	}
+
 	// Versteckter Vorlauf (ohne Neukodieren geschnittene MP4) lässt sich nicht
 	// verlustfrei nach MKV bringen — dann bleibt das Original, wie vor 0.11.0.
 	// Für MP4 als Ziel gilt dasselbe: ob ffmpeg das Ausblenden dort sauber
@@ -424,7 +462,8 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 	anz.Schritt(schrittWandeln, schritteGesamt, "Umpacken")
 	lokalesErgebnis := filepath.Join(u.arbeitsplatz, "umgepackt"+endung)
 	auftrag := EncodeAuftrag{Quelle: u.lokaleQuelle, Ziel: lokalesErgebnis,
-		UntertitelCodecs: u.info.UntertitelCodecs, QuellBildCodec: u.info.VideoCodec, Umpacken: true}
+		UntertitelCodecs: u.info.UntertitelCodecs, UntertitelSprachen: u.info.UntertitelSprachen,
+		Tonspuren: u.info.Tonspuren, QuellBildCodec: u.info.VideoCodec, Umpacken: true}
 	if err := Kodieren(ctx, auftrag, e, u.info.DauerSek, anz.Stand); err != nil {
 		return fehler("Umpacken fehlgeschlagen", err)
 	}

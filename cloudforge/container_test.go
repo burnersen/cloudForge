@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +16,9 @@ import (
 	"testing"
 )
 
-// MP4 nur, wenn alles verlustfrei hineinpasst und auf dem iPhone spielt —
-// sonst MKV mit Grund (Nutzerentscheidung 12.10.2026). Mit container=mkv gibt
-// es nie einen Grund: dann ist MKV ja gewollt.
+// Seit 0.24.0 hält nur noch das Bild beim Umpacken eine Datei aus MP4
+// heraus: Ton wird AAC, Bild-Untertitel und Anhänge fallen weg (ton.go). Mit
+// container=mkv gibt es nie einen Grund: dann ist MKV ja gewollt.
 func TestErgebnisEndung(t *testing.T) {
 	aac := []Tonspur{{Codec: "aac"}}
 	faelle := []struct {
@@ -34,12 +35,12 @@ func TestErgebnisEndung(t *testing.T) {
 			Tonspuren:        []Tonspur{{Codec: "aac"}, {Codec: "ac3"}, {Codec: "eac3"}, {Codec: "mp3"}, {Codec: "alac"}},
 			UntertitelCodecs: []string{"subrip", "ass", "mov_text", "webvtt"}}, false, endungMP4, false},
 		{"ohne Ton", ContainerMP4, VideoInfo{VideoCodec: "h264"}, false, endungMP4, false},
-		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMKV, true},
-		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMKV, true},
+		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMP4, false},
+		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMP4, false},
 		{"Bild-Untertitel", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac,
-			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, false, endungMKV, true},
-		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMKV, true},
-		// Beim Umwandeln wird das Bild ohnehin AV1, nur beim Umpacken zählt es.
+			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, false, endungMP4, false},
+		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMP4, false},
+		// Beim Umwandeln wird das Bild ohnehin neu kodiert, nur beim Umpacken zählt es.
 		{"Umwandeln aus MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, false, endungMP4, false},
 		{"Umpacken MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, true, endungMKV, true},
 		{"Umpacken H.265", ContainerMP4, VideoInfo{VideoCodec: "hevc", Tonspuren: aac}, true, endungMP4, false},
@@ -122,8 +123,12 @@ func TestEncodeArgumenteMP4(t *testing.T) {
 	if slices.Contains(umwandeln, "0:t?") || slices.Contains(umwandeln, "-c:t") {
 		t.Errorf("MP4 kann keine Anhaenge aufnehmen: %s", befehl)
 	}
-	if wertNach(umwandeln, "-c:a") != "copy" || slices.Contains(umwandeln, "-tag:v:0") {
-		t.Errorf("Ton 1:1, beim Umwandeln keine Kennung: %s", befehl)
+	if wertNach(umwandeln, "-tag:v:0") != hevcAppleKennung {
+		t.Errorf("H.265 (ab Werk) braucht in MP4 die Apple-Kennung: %s", befehl)
+	}
+	e.Codec = CodecAV1
+	if av1 := EncodeArgumente(EncodeAuftrag{Quelle: "q.mkv", Ziel: "z.mp4", CRF: 30}, e); slices.Contains(av1, "-tag:v:0") {
+		t.Errorf("AV1 braucht keine Kennung: %v", av1)
 	}
 
 	hevc := EncodeArgumente(EncodeAuftrag{Quelle: "q.mkv", Ziel: "z.mp4", Umpacken: true, QuellBildCodec: "hevc"}, e)
@@ -148,7 +153,7 @@ func TestVorhandenesErgebnisFindetMP4(t *testing.T) {
 	if err := os.MkdirAll(ausgabe, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ergebnis := filepath.Join(ausgabe, "film.av1.mp4")
+	ergebnis := filepath.Join(ausgabe, "film.h265.mp4")
 	if err := os.WriteFile(ergebnis, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +192,7 @@ func TestStarterListeHatUmschalter(t *testing.T) {
 	}
 	umschalter := liste[3]
 	if umschalter.name != "cloudforge-container.desktop" ||
-		!strings.Contains(umschalter.inhalt, "cloudforge-fenster.sh -container umschalten\n") ||
+		!strings.Contains(umschalter.inhalt, "cloudforge-fenster.sh -ausgabe\n") ||
 		!strings.Contains(umschalter.inhalt, "Terminal=true") {
 		t.Errorf("Umschalt-Symbol falsch: %s\n%s", umschalter.name, umschalter.inhalt)
 	}
@@ -206,8 +211,10 @@ func TestEinstellungenTextNenntContainer(t *testing.T) {
 }
 
 // Die MP4-Kette mit echtem ffmpeg (nur auf dem Server, sonst SKIP):
-// Umwandeln mit drei Tonformaten, Text-Untertiteln und Kapiteln; Umpacken von
-// H.265 mit Apple-Kennung und unverändertem Bild; Anhänge führen zu MKV.
+// Umwandeln nach H.265 (hvc1) und AV1 mit drei Tonformaten, Text-Untertiteln
+// und Kapiteln; Umpacken von H.265 mit Apple-Kennung und unverändertem Bild;
+// seit 0.24.0: 5.1-AC-3 vorn bekommt eine AAC-Spur davor, Opus wird AAC,
+// ein Anhang fällt weg — und die Prüfkette besteht.
 func TestMP4MitEchtemFFmpeg(t *testing.T) {
 	ffmpeg := os.Getenv("CLOUDFORGE_TEST_FFMPEG")
 	ffprobe := os.Getenv("CLOUDFORGE_TEST_FFPROBE")
@@ -276,14 +283,33 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 		t.Fatalf("Quelle muesste in MP4 passen, Grund: %s", grund)
 	}
 	ergebnis := filepath.Join(ordner, "ergebnis"+endung)
-	auftrag := EncodeAuftrag{Quelle: quelle, Ziel: ergebnis, CRF: 50, UntertitelCodecs: info.UntertitelCodecs}
-	if err := Kodieren(ctx, auftrag, e, info.DauerSek, nil); err != nil {
+	auftrag := EncodeAuftrag{Quelle: quelle, Ziel: ergebnis, CRF: 40, UntertitelCodecs: info.UntertitelCodecs,
+		UntertitelSprachen: info.UntertitelSprachen, Tonspuren: info.Tonspuren}
+	eDatei := einstellungenFuerDatei(e, info, hdrAngaben{})
+	if err := Kodieren(ctx, auftrag, eDatei, info.DauerSek, nil); err != nil {
 		t.Fatalf("Umwandeln nach MP4: %v", err)
 	}
-	if p := ErgebnisPruefen(ctx, info, quelle, ergebnis, e, nil); !p.Bestanden {
+	if p := ErgebnisPruefen(ctx, info, quelle, ergebnis, eDatei, nil); !p.Bestanden {
 		t.Errorf("Pruefkette fuer MP4 gescheitert: %s", p.ErsterFehler())
 	}
-	if kennung := abfragen(ergebnis, "-select_streams", "v:0", "-show_entries", "stream=codec_tag_string"); kennung != "av01" {
+	if kennung := abfragen(ergebnis, "-select_streams", "v:0", "-show_entries", "stream=codec_name,codec_tag_string,profile"); kennung != "hevc,Main 10,hvc1" {
+		t.Errorf("H.265 in MP4: %q, erwartet hevc, Main 10, hvc1", kennung)
+	}
+	// Schlüsselbilder alle 2 s (25 Bilder/s): bei 0, 2 und 4 s, nicht seltener.
+	if schluessel := abfragen(ergebnis, "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time"); len(strings.Fields(schluessel)) < 2 {
+		t.Errorf("zu wenige Schluesselbilder in 4 s: %q", schluessel)
+	}
+	av1 := filepath.Join(ordner, "av1.mp4")
+	eAV1 := eDatei
+	eAV1.Codec = CodecAV1
+	if err := Kodieren(ctx, EncodeAuftrag{Quelle: quelle, Ziel: av1, CRF: 50, UntertitelCodecs: info.UntertitelCodecs,
+		Tonspuren: info.Tonspuren}, eAV1, info.DauerSek, nil); err != nil {
+		t.Fatalf("Umwandeln nach AV1: %v", err)
+	}
+	if p := ErgebnisPruefen(ctx, info, quelle, av1, eAV1, nil); !p.Bestanden {
+		t.Errorf("Pruefkette fuer AV1 gescheitert: %s", p.ErsterFehler())
+	}
+	if kennung := abfragen(av1, "-select_streams", "v:0", "-show_entries", "stream=codec_tag_string"); kennung != "av01" {
 		t.Errorf("AV1 in MP4 mit Kennung %q, erwartet av01", kennung)
 	}
 	if ton := abfragen(ergebnis, "-select_streams", "a", "-show_entries", "stream=codec_name"); strings.Fields(ton)[0] != "aac" || len(strings.Fields(ton)) != 3 {
@@ -314,7 +340,7 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 	}
 	umgepackt := filepath.Join(ordner, "umgepackt.mp4")
 	umpacken := EncodeAuftrag{Quelle: hevc, Ziel: umgepackt, Umpacken: true,
-		UntertitelCodecs: hevcInfo.UntertitelCodecs, QuellBildCodec: hevcInfo.VideoCodec}
+		UntertitelCodecs: hevcInfo.UntertitelCodecs, QuellBildCodec: hevcInfo.VideoCodec, Tonspuren: hevcInfo.Tonspuren}
 	if err := Kodieren(ctx, umpacken, e, hevcInfo.DauerSek, nil); err != nil {
 		t.Fatalf("Umpacken nach MP4: %v", err)
 	}
@@ -328,11 +354,34 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 		t.Errorf("das Bild hat sich beim Umpacken veraendert: %s gegen %s", a, b)
 	}
 
-	// 3. Ein Anhang (in MKV meist eine Schrift) passt nicht in MP4.
+	// 3. 5.1-AC-3 vorn, Opus dahinter, ein Anhang: MP4 bekommt AAC 5.1 als
+	// erste Spur, die AC-3 1:1, Opus als AAC; der Anhang fällt weg.
 	mitAnhang := filepath.Join(ordner, "mit-anhang.mkv")
-	ffmpegLassen("Quelle mit Anhang", "-i", quelle, "-attach", srt, "-metadata:s:t", "mimetype=text/plain",
-		"-map", "0", "-c", "copy", mitAnhang)
-	if endung, grund := ergebnisEndung(kopfdaten(mitAnhang), e, false); endung != endungMKV || grund == "" {
-		t.Errorf("mit Anhang: %q (Grund %q), erwartet MKV mit Grund", endung, grund)
+	ffmpegLassen("Quelle mit Anhang", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3",
+		"-f", "lavfi", "-i", "sine=duration=3", "-attach", srt, "-metadata:s:t", "mimetype=text/plain",
+		"-map", "0", "-map", "1", "-map", "1", "-c:v", "libx264", "-qp", "0",
+		"-c:a:0", "ac3", "-ac:a:0", "6", "-metadata:s:a:0", "language=de", "-c:a:1", "libopus", mitAnhang)
+	anhangInfo := kopfdaten(mitAnhang)
+	if endung, grund := ergebnisEndung(anhangInfo, e, false); endung != endungMP4 || grund != "" {
+		t.Fatalf("mit Anhang: %q (Grund %q), erwartet MP4", endung, grund)
+	}
+	anhangErgebnis := filepath.Join(ordner, "mit-anhang.mp4")
+	eAnhang := einstellungenFuerDatei(e, anhangInfo, hdrAngaben{})
+	if err := Kodieren(ctx, EncodeAuftrag{Quelle: mitAnhang, Ziel: anhangErgebnis, CRF: 40,
+		Tonspuren: anhangInfo.Tonspuren}, eAnhang, anhangInfo.DauerSek, nil); err != nil {
+		t.Fatalf("Umwandeln mit Anhang: %v", err)
+	}
+	if p := ErgebnisPruefen(ctx, anhangInfo, mitAnhang, anhangErgebnis, eAnhang, nil); !p.Bestanden {
+		t.Errorf("Pruefkette mit Anhang gescheitert: %s", p.ErsterFehler())
+	}
+	var ton []string
+	for _, spur := range kopfdaten(anhangErgebnis).Tonspuren {
+		ton = append(ton, fmt.Sprintf("%s/%d/%s", spur.Codec, spur.Kanaele, spur.Sprache))
+	}
+	if erwartet := []string{"aac/6/ger", "ac3/6/ger", "aac/1/und"}; !slices.Equal(ton, erwartet) {
+		t.Errorf("Tonspuren %v, erwartet %v", ton, erwartet)
+	}
+	if standard := abfragen(anhangErgebnis, "-select_streams", "a", "-show_entries", "stream_disposition=default"); strings.Fields(standard)[0] != "1" || strings.Count(standard, "1") != 1 {
+		t.Errorf("nur die erste Tonspur (AAC) darf Standard sein: %q", standard)
 	}
 }

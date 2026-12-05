@@ -103,7 +103,7 @@ func TestVollpruefungSchalter(t *testing.T) {
 	erzeugen := exec.Command(ffmpeg, "-nostdin", "-loglevel", "error",
 		"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2",
 		"-f", "lavfi", "-i", "sine=duration=2",
-		"-c:v", "ffv1", "-c:a", "pcm_s16le", video)
+		"-c:v", "libx265", "-x265-params", "log-level=error", "-c:a", "aac", video)
 	if ausgabe, err := erzeugen.CombinedOutput(); err != nil {
 		t.Fatalf("Testvideo nicht erzeugbar: %v (%s)", err, ausgabe)
 	}
