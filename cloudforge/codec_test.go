@@ -156,7 +156,7 @@ func TestCodecWerteLassenDieAV1WerteInDerINI(t *testing.T) {
 func TestAV1NachHEVCNamen(t *testing.T) {
 	ordner := t.TempDir()
 	e := av1NachHEVCEinstellungen(standardWerte())
-	if e.KostenDeckelProzent != 120 || e.Codec != CodecHEVC || e.Container != ContainerMP4 {
+	if e.KostenDeckelProzent != 140 || e.ZielVMAF != 96 || e.ZielVMAFPerzentil != 93 || e.Codec != CodecHEVC || e.Container != ContainerMP4 {
 		t.Errorf("av1nachhevc: Deckel %v, %s/%s", e.KostenDeckelProzent, e.Codec, e.Container)
 	}
 	quelle := filepath.Join(ordner, "film.av1.mp4")

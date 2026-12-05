@@ -108,14 +108,30 @@ WAS MIT EINER DATEI PASSIERT (seit 0.25.0)
                           umgepackt, eine MP4 bleibt liegen und heißt danach
                           Film.h264.mp4 - so wird sie beim nächsten Mal nicht
                           wieder gemessen
+    AV1                   wird IMMER nach H.265 umgewandelt (seit 0.26.0
+                          ohne Lücke, siehe unten), mit strengerem Ziel
+                          (VMAF 96) und höchstens 40 % größer als das AV1
+                          (wechselMaxProzent)
     alles andere          wird immer nach H.265 umgewandelt, auch wenn es
-    (AV1, MPEG-2, XviD,   kaum kleiner wird. AV1 darf dabei höchstens 20 %
-    VC-1 ...)             größer werden (av1nachhevcMaxProzent)
+    (MPEG-2, XviD,        kaum kleiner wird
+    VC-1 ...)
 
-  Mit codec=av1 gilt dasselbe mit AV1 als Ziel; H.265 wird dann wie H.264
-  nur umgewandelt, wenn es sich lohnt. Videos aus Halbbildern (1080i) und
-  sehr kurze Videos (unter 30 Sekunden) werden nie umgewandelt, nur
-  umgepackt.
+  Mit codec=av1 gilt dasselbe mit AV1 als Ziel, und H.265 wird dann IMMER
+  AV1. Genau dafür ist der Umschalter da.
+
+  AV1 wird H.265 (oder mit codec=av1 H.265 wird AV1), seit 0.26.0 ohne Lücke:
+    - Clips unter 30 Sekunden sind zu kurz zum Messen. Sie werden mit einem
+      festen, sicheren Wert umgewandelt (H.265: CRF 18, etwa VMAF 97,5).
+      Das gilt auch für kurze MPEG-2-, XviD- und andere Clips.
+    - Auch Videos aus Halbbildern (1080i) werden umgewandelt.
+    - Würden danach Bilder fehlen, ist das ein Fehler: Das Original bleibt
+      unangetastet und wird beim nächsten Lauf erneut versucht. Es wird nie
+      nur umgepackt, denn dann bliebe es ja AV1.
+    - Ziehst du den Ordner "output" selbst aufs Symbol, schaut CloudForge
+      auch dort hinein. Das Ergebnis bleibt im selben Ordner, das AV1
+      wandert nach output/originals.
+  H.264 aus Halbbildern oder unter 30 Sekunden wird weiter nur umgepackt,
+  ebenso MPEG-2 und Co. aus Halbbildern.
   MP4 wird es nur, wenn dabei nichts verloren geht (siehe "MKV oder MP4").
   Sonst bleibt es MKV, auch dann mit einer AAC-Tonspur vorn.
 
@@ -150,7 +166,7 @@ H.265 ODER AV1 (seit 0.24.0)
 
 FERTIGE AV1-VIDEOS NACH H.265: av1nachhevc (seit 0.24.0)
   Seit 0.25.0 werden AV1-Videos, die du aufs Symbol ziehst, ohnehin H.265
-  (Ergebnis in "output"). av1nachhevc macht dasselbe für einen ganzen
+  (Ergebnis in "output", seit 0.26.0 mit denselben Zielen wie hier). av1nachhevc macht dasselbe für einen ganzen
   Ordner an Ort und Stelle: Das Ergebnis kommt in denselben Ordner.
   Im Terminal in den Ordner wechseln, in dem die AV1-Videos liegen, und
   eintippen:
@@ -162,10 +178,11 @@ FERTIGE AV1-VIDEOS NACH H.265: av1nachhevc (seit 0.24.0)
   die Datei, nicht auf den Namen), und fragt nach. Erst mit  j  und der
   Eingabetaste geht es los. Jedes Video wird nach H.265 in MP4 umgewandelt
   und als  Film.h265.mp4  in DENSELBEN Ordner gelegt. Das Bild wird dabei
-  höchstens 20 % größer als das AV1 (av1nachhevcMaxProzent in der
-  Einstellungsdatei), die Qualität so gut, wie es in dieser Grenze geht.
-  Gemessen an einem 1080p-Testclip: 3 % größer, VMAF-Mittel 94,5 gegen das
-  AV1. Das Original geht erst weg, wenn das Ergebnis geprüft am Ziel liegt,
+  höchstens 40 % größer als das AV1 (wechselMaxProzent in der
+  Einstellungsdatei), mit dem strengeren Ziel VMAF 96 (Perzentil 93), so
+  gut, wie es in dieser Grenze geht. Gemessen an einem schlanken
+  1080p-AV1 (1,9 Mbit/s): 30 % größer ergibt VMAF-Mittel 95,7 gegen das
+  AV1, 62 % größer 96,6. Fettere AV1 werden als H.265 oft kaum größer. Das Original geht erst weg, wenn das Ergebnis geprüft am Ziel liegt,
   und zwar so, wie originalBehandlung es sagt (ab Werk in "originals").
   Unterordner fasst es nicht an. Abbrechen: Strg+C.
 
@@ -465,10 +482,19 @@ anderen Texteditor). Jede Einstellung ist darin erklärt. Die wichtigsten:
         Alle wie viele Sekunden ein Schlüsselbild kommt (1 bis 10). Kleiner
         = genaueres Spulen, etwas größere Datei.
 
-    av1nachhevcMaxProzent=120
-        Nur für av1nachhevc: So viel Prozent des AV1-Bildes darf das H.265-
-        Bild höchstens kosten (100 bis 300). Größer = bessere Qualität,
-        größere Datei.
+    wechselZielVMAF=96
+    wechselZielVMAFPerzentil=93
+        Strengere Qualitätsziele (seit 0.26.0), wenn AV1 zu H.265 wird
+        (oder mit codec=av1 H.265 zu AV1), auch bei av1nachhevc. Sie
+        ersetzen dann zielVMAF und zielVMAFPerzentil. Jedes erneute
+        Umwandeln kostet etwas Qualität, deshalb hier etwas strenger.
+
+    wechselMaxProzent=140
+        So viel Prozent des alten Bildes darf das neue dabei höchstens
+        kosten (100 bis 300). Umgewandelt wird trotzdem, notfalls mit
+        etwas weniger Qualität. Größer = bessere Qualität, größere Datei.
+        Bis 0.25.0 hieß das av1nachhevcMaxProzent (ab Werk 120); der alte
+        Eintrag verschwindet beim Start still aus der Einstellungsdatei.
 
     vmafPerzentil=5
         Woran CloudForge die Bildqualität misst (seit 0.19.0).

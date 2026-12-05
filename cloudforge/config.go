@@ -76,9 +76,13 @@ type Einstellungen struct {
 	// KeyframeSek: höchstens so viele Sekunden zwischen zwei Schlüsselbildern
 	// (seit 0.24.0), damit verlustfreies Schneiden genau wird.
 	KeyframeSek int
-	// AV1NachHEVCMaxProzent: so gross darf das Bild bei av1nachhevc höchstens
-	// werden, gemessen am AV1 (seit 0.24.0, Kosten-Deckel).
-	AV1NachHEVCMaxProzent float64
+	// Wechsel (seit 0.26.0): Ist die Quelle das andere moderne Format (AV1
+	// bei codec=hevc, H.265 bei codec=av1), wird immer umgewandelt, mit
+	// strengeren Zielen. Das Bild darf dafür höchstens WechselMaxProzent der
+	// Quelle kosten (Kosten-Deckel; bis 0.25.0 av1nachhevcMaxProzent).
+	WechselZielVMAF          float64
+	WechselZielVMAFPerzentil float64
+	WechselMaxProzent        float64
 
 	// Nur zur Laufzeit, nie aus der INI:
 	// hevcEncoderAktiv ist der Encoder, den hevcEncoderWaehlen ermittelt hat
@@ -217,9 +221,11 @@ func standardWerte() Einstellungen {
 		HEVCCRFMin:       12,
 		HEVCCRFMax:       34,
 		KeyframeSek:      2,
-		// Nutzerwunsch 05.12.2026: nur minimal grösser, gute Qualität, schnell.
-		// Gemessen 04./05.12.2026 an einem AV1-Ergebnis (superfast, 1080p30).
-		AV1NachHEVCMaxProzent: 120,
+		// Nutzerwunsch 05.12.2026: lieber etwas grösser, dafür sicher gut.
+		// Gemessen 05.12.2026 an einem schlanken AV1 (1080p30, superfast).
+		WechselZielVMAF:          96,
+		WechselZielVMAFPerzentil: 93,
+		WechselMaxProzent:        140,
 
 		Preset:               9,
 		Kerne:                6,
@@ -303,8 +309,11 @@ func iniAufbau() []iniZeile {
 		{"hevcCrfMax", func(e Einstellungen) string { return strconv.Itoa(e.HEVCCRFMax) }, ""},
 		{"keyframeSek", func(e Einstellungen) string { return strconv.Itoa(e.KeyframeSek) },
 			"Hoechstens so viele Sekunden zwischen zwei Schluesselbildern (gilt fuer\n# hevc und av1). Verlustfreies Schneiden springt auf das Schluesselbild davor:\n# kleiner = genauere Schnitte, aber etwas groessere Dateien. Erlaubt: 1 bis 10."},
-		{"av1nachhevcMaxProzent", func(e Einstellungen) string { return zahl(e.AV1NachHEVCMaxProzent) },
-			"Nur fuer den Befehl av1nachhevc: so viel Prozent des AV1 darf das H.265-Bild\n# hoechstens kosten. Bis dahin haelt Auto-CQ das Qualitaetsziel; braucht es\n# mehr, wird die Qualitaet so weit gesenkt, dass die Grenze haelt.\n# Gemessen 05.12.2026 an einem AV1-Ergebnis (1080p30, superfast), VMAF-Mittel\n# gegen das AV1 / gegen das allererste Original (das AV1 selbst: 94,8):\n#   115 %  94,4 / 92,0\n#   134 %  95,3 / 92,6\n#   143 %  95,6 / 92,9\n# Jedes erneute Umwandeln kostet etwas Qualitaet; gruendlichere Presets\n# (faster, fast) brachten bei gleicher Groesse kaum mehr (+0,15), dauerten\n# aber 35 bis 45 % laenger. Ab Werk 120. Erlaubt: 100 bis 300."},
+		{"wechselZielVMAF", func(e Einstellungen) string { return zahl(e.WechselZielVMAF) },
+			"Wechsel zwischen den modernen Formaten (seit 0.26.0): Ist die Quelle AV1\n# und codec=hevc (oder H.265 und codec=av1), wird IMMER umgewandelt, auch\n# wenn die Datei groesser wird - etwa weil ein Geraet AV1 nicht abspielt.\n# Dafuer gelten strengere Ziele, denn jedes erneute Umwandeln kostet etwas\n# Qualitaet: wechselZielVMAF statt zielVMAF, wechselZielVMAFPerzentil statt\n# zielVMAFPerzentil. Gilt auch fuer den Befehl av1nachhevc. Ab Werk 96."},
+		{"wechselZielVMAFPerzentil", func(e Einstellungen) string { return zahl(e.WechselZielVMAFPerzentil) }, "Ab Werk 93."},
+		{"wechselMaxProzent", func(e Einstellungen) string { return zahl(e.WechselMaxProzent) },
+			"So viel Prozent der Quelle darf das neue Bild beim Wechsel hoechstens\n# kosten. Bis dahin haelt Auto-CQ die Ziele; braucht es mehr, wird die\n# Qualitaet so weit gesenkt, dass die Grenze haelt. Umgewandelt wird trotzdem.\n# Gemessen 05.12.2026 an einem schlanken AV1 (1080p30, 1,9 Mbit/s,\n# superfast), VMAF-Mittel gegen das AV1:\n#   104 %  94,5      130 %  95,7      162 %  96,6\n# Fettere AV1 werden als H.265 oft kaum groesser oder sogar kleiner.\n# Jedes erneute Umwandeln kostet etwas Qualitaet; gruendlichere Presets\n# (faster, fast) brachten bei gleicher Groesse kaum mehr (+0,15), dauerten\n# aber 35 bis 45 % laenger. Ab Werk 140 (bis 0.25.0: av1nachhevcMaxProzent,\n# 120). Erlaubt: 100 bis 300."},
 		{"preset", func(e Einstellungen) string { return strconv.Itoa(e.Preset) },
 			"SVT-AV1-Preset: hoeher = schneller, aber groesser bei gleicher Qualitaet.\n# 11 ist das schnellste - 12 und 13 rechnet SVT-AV1 4.2 intern als 11.\n# Gemessen 25.09.2026 auf dem netcup-Server (8 Kerne), 1080p mit 50\n# Bildern/s, 10 Bit: preset 8 = 0,91x, preset 9 = 1,27x Echtzeit.\n# Filme mit 30 Bildern/s laufen entsprechend schneller (preset 9: 2,2x)."},
 		{"kerne", func(e Einstellungen) string { return strconv.Itoa(e.Kerne) },
@@ -377,6 +386,9 @@ var ausgemusterteSchluessel = map[string]bool{
 	"parallelerUpload": true, // seit 0.9.0: ebenso
 	"tonSchwelleKbps":  true, // seit 0.14.0: Ton wird immer 1:1 kopiert
 	"tonZielKbps":      true, // seit 0.14.0: ebenso
+	// seit 0.26.0: heisst wechselMaxProzent und gilt in beide Richtungen;
+	// der alte Wert (ab Werk 120) soll nicht die neuen 140 verdecken.
+	"av1nachhevcMaxProzent": true,
 }
 
 // iniSicherungEndung: So heisst die bisherige Fassung, bevor das Aufräumen
@@ -522,8 +534,12 @@ func wertUebernehmen(e *Einstellungen, schluessel, wert string) error {
 		return ganzzahl(wert, 0, maxCRFHEVC, &e.HEVCCRFMax)
 	case "keyframeSek":
 		return ganzzahl(wert, 1, 10, &e.KeyframeSek)
-	case "av1nachhevcMaxProzent":
-		return kommazahl(wert, 100, 300, &e.AV1NachHEVCMaxProzent)
+	case "wechselZielVMAF":
+		return kommazahl(wert, 1, 100, &e.WechselZielVMAF)
+	case "wechselZielVMAFPerzentil":
+		return kommazahl(wert, 1, 100, &e.WechselZielVMAFPerzentil)
+	case "wechselMaxProzent":
+		return kommazahl(wert, 100, 300, &e.WechselMaxProzent)
 	case "preset":
 		return ganzzahl(wert, 0, 13, &e.Preset)
 	case "kerne":

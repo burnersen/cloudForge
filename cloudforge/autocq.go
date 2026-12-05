@@ -80,6 +80,10 @@ type AutoCQErgebnis struct {
 	// Perzentil sagt, woran gemessen wurde (vmafPerzentil): 0 = Mittelwert,
 	// sonst ist ErwarteterVMAF dieses untere Perzentil.
 	Perzentil int
+
+	// OhneMessung: fester CRF für zu kurze Clips (seit 0.26.0, festerCRF),
+	// es gibt keine VMAF-Werte.
+	OhneMessung bool
 }
 
 // ErwarteterWert und ErwarteterMittelwert sind die gemessenen Werte beim

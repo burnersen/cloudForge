@@ -68,6 +68,41 @@ func TestSucheUebergehtErgebnisse(t *testing.T) {
 	}
 }
 
+// Wer den output-Ordner selbst hineinzieht, meint seinen Inhalt (seit
+// 0.26.0). Dessen Ergebnisse bleiben dort, die Originale wandern nach
+// output/originals.
+func TestOutputOrdnerGezielt(t *testing.T) {
+	wurzel := t.TempDir()
+	legeAn(t, wurzel, "output/alt.av1.mp4", "output/originals/frueher.mp4", "output/output/doppelt.mp4")
+	e := standardWerte()
+	gefunden, err := VideoDateienSuchen([]string{filepath.Join(wurzel, "output")}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gefunden) != 1 || filepath.Base(gefunden[0]) != "alt.av1.mp4" {
+		t.Errorf("gefunden: %v", gefunden)
+	}
+	quelle := filepath.Join(wurzel, "output", "alt.av1.mp4")
+	if ziel := ZielPfadFuer(quelle, ".mp4", e); ziel != filepath.Join(wurzel, "output", "alt.h265.mp4") {
+		t.Errorf("Ziel %s", ziel)
+	}
+	if ziel := UmpackPfadFuer(quelle, "h264", ".mp4", e); ziel != filepath.Join(wurzel, "output", "alt.h264.mp4") {
+		t.Errorf("Umpackziel %s", ziel)
+	}
+	if original := OriginalPfadFuer(quelle, e); original != filepath.Join(wurzel, "output", "originals", "alt.av1.mp4") {
+		t.Errorf("Original %s", original)
+	}
+	// Liegt das Ergebnis schon daneben, ist die Datei erledigt.
+	legeAn(t, wurzel, "output/alt.h265.mp4")
+	if VorhandenesErgebnis(quelle, e) == "" {
+		t.Error("das fertige Ergebnis daneben wurde nicht erkannt")
+	}
+	// Ausserhalb von output bleibt alles wie bisher.
+	if ziel := ZielPfadFuer(filepath.Join(wurzel, "film.mkv"), ".mp4", e); ziel != filepath.Join(wurzel, "output", "film.h265.mp4") {
+		t.Errorf("Ziel ausserhalb %s", ziel)
+	}
+}
+
 // Erledigt ist, wofür ein Ergebnis im output-Ordner liegt — umgewandelt oder
 // umgepackt. Ein umbenanntes Ergebnis zählt NICHT: so lässt sich eine Datei
 // nochmal umwandeln (Nutzerwunsch 26.09.2026).

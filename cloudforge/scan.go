@@ -87,6 +87,9 @@ type Kandidat struct {
 
 	// ImmerUmwandeln: umwandeln ohne Mindestersparnis (entscheidung.go).
 	ImmerUmwandeln bool
+	// OhneMessung: nur mit ImmerUmwandeln — zu kurz zum Messen, umgewandelt
+	// wird mit festem CRF (seit 0.26.0, festerCRF).
+	OhneMessung bool
 	// LiegtRichtig: nur mit NurUmpacken — Behälter, Apple-Kennung und
 	// AAC-Spur passen schon, es gibt nichts zu tun (behaelterPasst).
 	LiegtRichtig bool
@@ -176,7 +179,10 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 				return nil
 			}
 			if eintrag.IsDir() {
-				if eigenerOrdner(eintrag.Name(), e) {
+				// Den hineingezogenen Ordner selbst nie überspringen: Wer
+				// "output" gezielt hineinzieht, meint dessen Inhalt (seit
+				// 0.26.0, ausgabeOrdnerFuer).
+				if p != pfad && eigenerOrdner(eintrag.Name(), e) {
 					return filepath.SkipDir
 				}
 				return nil
@@ -257,15 +263,25 @@ func kennungenEntfernen(name string) string {
 // Quelldatei, so wie beim Windows-Pendant. endung ist ".mkv" oder ".mp4"
 // (ergebnisEndung).
 func ZielPfadFuer(quellPfad, endung string, e Einstellungen) string {
-	return filepath.Join(filepath.Dir(quellPfad), e.AusgabeOrdnerName,
-		ergebnisName(quellPfad)+zielSuffixFuer(e)+endung)
+	return filepath.Join(ausgabeOrdnerFuer(quellPfad, e), ergebnisName(quellPfad)+zielSuffixFuer(e)+endung)
+}
+
+// ausgabeOrdnerFuer: wohin das Ergebnis einer Quelle kommt. Liegt die Quelle
+// schon im output-Ordner (etwa ein AV1 von früher), bleibt das Ergebnis dort
+// statt in "output/output" (seit 0.26.0); das Original wandert wie sonst in
+// den originals-Ordner daneben.
+func ausgabeOrdnerFuer(quellPfad string, e Einstellungen) string {
+	ordner := filepath.Dir(quellPfad)
+	if strings.EqualFold(filepath.Base(ordner), e.AusgabeOrdnerName) {
+		return ordner
+	}
+	return filepath.Join(ordner, e.AusgabeOrdnerName)
 }
 
 // UmpackPfadFuer liefert den Ort eines umgepackten Ergebnisses:
 // "film.mp4" mit H.264 wird zu "output/film.h264.mkv" (oder ".mp4").
 func UmpackPfadFuer(quellPfad, videoCodec, endung string, e Einstellungen) string {
-	return filepath.Join(filepath.Dir(quellPfad), e.AusgabeOrdnerName,
-		ergebnisName(quellPfad)+umpackSuffix(videoCodec)+endung)
+	return filepath.Join(ausgabeOrdnerFuer(quellPfad, e), ergebnisName(quellPfad)+umpackSuffix(videoCodec)+endung)
 }
 
 // VorhandenesErgebnis liefert den Pfad eines Ergebnisses, das für diese
@@ -286,7 +302,7 @@ func VorhandenesErgebnis(quellPfad string, e Einstellungen) string {
 	if roh := rohName(quellPfad); roh != namen[0] {
 		namen = append(namen, roh)
 	}
-	ausgabe := filepath.Join(filepath.Dir(quellPfad), e.AusgabeOrdnerName)
+	ausgabe := ausgabeOrdnerFuer(quellPfad, e)
 	for _, name := range namen {
 		for _, suffix := range ergebnisSuffixe {
 			for _, endung := range ergebnisEndungen {
@@ -357,10 +373,10 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 		// sollen ja auf dem Apple TV spielen, nicht kleiner werden.
 		if !strings.EqualFold(info.VideoCodec, "av1") {
 			k.Grund = KeinAV1
-		} else if info.DauerSek < 1 {
-			k.Grund = ZuKurz
+			return k
 		}
-		k.ImmerUmwandeln = k.Grund == NichtUebersprungen
+		k.ImmerUmwandeln = true
+		k.OhneMessung = info.DauerSek < mindestDauerSek
 		return k
 	}
 
@@ -372,20 +388,19 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 		k.LiegtRichtig = behaelterPasst(info, e)
 		return k
 	case bildImmerUmwandeln:
-		// Halbbilder lassen sich nicht sauber umwandeln, für zu kurze
-		// Dateien gibt es keine Messfenster: dann bleibt das Bild.
-		switch {
-		case info.Halbbilder:
+		// Halbbilder lassen sich nicht sauber umwandeln: dann bleibt das
+		// Bild — ausser beim Wechsel AV1 <-> H.265, da wird trotzdem
+		// umgewandelt (seit 0.26.0). Zu kurze Clips ohne Messfenster werden
+		// seit 0.26.0 mit festem CRF umgewandelt.
+		if info.Halbbilder && !istWechsel(info, e) {
 			k.Grund = Halbbilder
-		case info.DauerSek < mindestDauerSek:
-			k.Grund = ZuKurz
-		default:
-			k.ImmerUmwandeln = true
-			_, zielHoehe, _ := ergebnisMasseFuer(info, e)
-			k.SparSchaetzungMB = sparSchaetzungMB(info, BitratenBodenKbps(zielHoehe, info.FPS))
+			k.LiegtRichtig = behaelterPasst(info, e)
 			return k
 		}
-		k.LiegtRichtig = behaelterPasst(info, e)
+		k.ImmerUmwandeln = true
+		k.OhneMessung = info.DauerSek < mindestDauerSek
+		_, zielHoehe, _ := ergebnisMasseFuer(info, e)
+		k.SparSchaetzungMB = sparSchaetzungMB(info, BitratenBodenKbps(zielHoehe, info.FPS))
 		return k
 	}
 

@@ -15,9 +15,17 @@ package main
 //	                               Bild, nur der Behälter wird gerichtet
 //	alles andere (AV1, MPEG-2 …)   immer umwandeln, auch ohne Ersparnis
 //
-// Mit codec=av1 gilt dasselbe mit AV1 als Ziel; H.265 wird dann wie H.264
-// nur umgewandelt, wenn es sich lohnt. MP4 wird es nur, wenn dabei nichts
-// verloren geht (container.go, mp4Hindernis) — sonst MKV.
+// Mit codec=av1 gilt dasselbe mit AV1 als Ziel. MP4 wird es nur, wenn dabei
+// nichts verloren geht (container.go, mp4Hindernis) — sonst MKV.
+//
+// Wechsel (seit 0.26.0, Nutzerwunsch 05.12.2026): Ist die Quelle das andere
+// moderne Format (AV1 bei codec=hevc, H.265 bei codec=av1), wird sie IMMER
+// umgewandelt — der Umschalter codec ist genau dafür da, etwa weil ein Gerät
+// AV1 nicht abspielt. Ohne Lücke: auch kurze Clips (fester CRF statt
+// Messung) und Halbbilder; fehlen danach Bilder, ist das ein Fehler, und das
+// Original bleibt für den nächsten Lauf. Dafür gelten strengere Ziele
+// (wechselZielVMAF, wechselZielVMAFPerzentil) und ein grosszügigerer Deckel
+// (wechselMaxProzent), denn jedes erneute Umwandeln kostet Qualität.
 //
 // Eine H.264-Datei, die liegen bleibt, bekommt ".h264" in den Namen
 // (Nutzerentscheidung 05.12.2026). Das ist die Erinnerung, dass sie schon
@@ -51,10 +59,38 @@ func bildWeg(info VideoInfo, e Einstellungen) bildEntscheidung {
 		// Soll verkleinert werden (maxAufloesung) oder Dolby Vision zu
 		// HDR10 werden, muss neu gerechnet werden — wenn es sich lohnt.
 		return bildPruefen
-	case istH264(quelle), quelle == CodecHEVC && e.Codec == CodecAV1:
+	case istH264(quelle):
 		return bildPruefen
 	}
 	return bildImmerUmwandeln
+}
+
+// istWechsel sagt, ob die Quelle das andere moderne Format ist: AV1 bei
+// codec=hevc oder H.265 bei codec=av1.
+func istWechsel(info VideoInfo, e Einstellungen) bool {
+	quelle := strings.ToLower(strings.TrimSpace(info.VideoCodec))
+	return (quelle == CodecAV1 && e.Codec == CodecHEVC) || (quelle == CodecHEVC && e.Codec == CodecAV1)
+}
+
+// wechselWerte stellt die Ziele und den Deckel für einen Wechsel ein.
+func wechselWerte(e Einstellungen) Einstellungen {
+	e.ZielVMAF = e.WechselZielVMAF
+	e.ZielVMAFPerzentil = e.WechselZielVMAFPerzentil
+	e.KostenDeckelProzent = e.WechselMaxProzent
+	return e
+}
+
+// festerCRF: Für Clips unter mindestDauerSek gibt es keine sinnvollen
+// Messfenster. Wird so ein Clip trotzdem umgewandelt, dann mit dem besseren
+// Anker — bei hevc CRF 18, etwa VMAF 97,5 (gemessen 04.12.2026). Bei
+// Sekunden Film kostet das kaum Platz.
+func festerCRF(e Einstellungen) AutoCQErgebnis {
+	return AutoCQErgebnis{
+		CRF:            e.AnkerNiedrig,
+		ZielErreichbar: true,
+		OhneMessung:    true,
+		Hinweis:        "zu kurz zum Messen, fester CRF " + fmt.Sprint(e.AnkerNiedrig),
+	}
 }
 
 func istH264(codec string) bool {
@@ -129,8 +165,15 @@ func umpackGrund(k Kandidat, e Einstellungen) string {
 // umgewandelt wird.
 func immerUmwandelnText(info VideoInfo, e Einstellungen) string {
 	text := fmt.Sprintf("Bild ist %s, wird immer nach %s umgewandelt", strings.ToUpper(info.VideoCodec), codecName(e.Codec))
+	if istWechsel(info, e) {
+		ziel := "VMAF " + komma(e.ZielVMAF, 1)
+		if e.VMAFPerzentil > 0 {
+			ziel = fmt.Sprintf("VMAF %s (Mittel %s)", komma(e.ZielVMAFPerzentil, 1), komma(e.ZielVMAF, 1))
+		}
+		text += ", strengeres Ziel " + ziel
+	}
 	if e.KostenDeckelProzent > 0 {
-		text += fmt.Sprintf(" (hoechstens %.0f %% des alten Bildes)", e.KostenDeckelProzent)
+		text += fmt.Sprintf(", hoechstens %.0f %% des alten Bildes", e.KostenDeckelProzent)
 	}
 	return text
 }

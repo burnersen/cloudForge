@@ -184,7 +184,7 @@ func TestINIHinUndZurueck(t *testing.T) {
 		AusgabeOrdnerName: "aus", OriginalOrdnerName: "orig",
 		OriginalBehandlung: OriginalLoeschen, Container: ContainerMP4,
 		Codec: CodecAV1, HEVCPreset: "slow", HEVCEncoder: hevcEncoderX265,
-		HEVCAnkerNiedrig: 16, HEVCAnkerHoch: 28, HEVCCRFMin: 10, HEVCCRFMax: 40, KeyframeSek: 3, AV1NachHEVCMaxProzent: 135,
+		HEVCAnkerNiedrig: 16, HEVCAnkerHoch: 28, HEVCCRFMin: 10, HEVCCRFMax: 40, KeyframeSek: 3, WechselMaxProzent: 135, WechselZielVMAF: 97, WechselZielVMAFPerzentil: 94,
 		Preset: 7, Kerne: 3, ParallelDateien: 2, Bittiefe: 8, VarianceBoost: true, Tune0: true,
 		VarianceBoostStaerke: 3, VarianceOktil: 7, FilmKorn: 6,
 		ZielVMAF: 95.5, VMAFPerzentil: 10, ZielVMAFPerzentil: 91.5,

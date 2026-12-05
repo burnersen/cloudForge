@@ -36,7 +36,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.25.0"
+const appVersion = "0.26.0"
 
 func main() {
 	err := starten()
@@ -591,7 +591,15 @@ func eineDateiAnalysieren(ctx context.Context, anz *Anzeige, nummer, gesamt int,
 		anz.Zeile("  Wuerde UEBERSPRUNGEN: %s", k.Grund)
 		return nil
 	case k.ImmerUmwandeln:
+		e.immerUmwandeln = true
+		if istWechsel(info, e) {
+			e = wechselWerte(e)
+		}
 		anz.Zeile("  %s.", immerUmwandelnText(info, e))
+		if k.OhneMessung {
+			anz.Zeile("  Wuerde umgewandelt: %s", autoCQText(festerCRF(e)))
+			return nil
+		}
 	}
 
 	arbeitsplatz, err := os.MkdirTemp(e.ArbeitsOrdner, arbeitsVorsilbe)
@@ -611,6 +619,10 @@ func eineDateiAnalysieren(ctx context.Context, anz *Anzeige, nummer, gesamt int,
 	}
 	if anschlag := crfAnschlagText(ergebnis, e); anschlag != "" {
 		anz.Zeile("  %s", anschlag)
+	}
+	if e.immerUmwandeln {
+		anz.Zeile("  Wuerde umgewandelt, auch ohne Ersparnis")
+		return nil
 	}
 	// Dieselbe Entscheidung, die ein echter Lauf vor dem Umwandeln trifft —
 	// knapp an der Schwelle also mit Grössenprobe.
@@ -942,8 +954,13 @@ SO ARBEITET ES
                          mindestErsparnisProzent kleiner wird (steht nach
                          der Qualitaetsmessung fest); sonst bleibt das Bild
                          und die Datei heisst danach NAME.h264.mp4
-    alles andere (AV1,   wird immer umgewandelt
-    MPEG-2, VC-1 ...)
+    alles andere (AV1,   wird immer umgewandelt, auch kurze Clips (dann
+    MPEG-2, VC-1 ...)    mit festem CRF statt Messung)
+  AV1 wird immer H.265 (mit codec=av1: H.265 immer AV1), auch mit
+  Halbbildern, mit strengeren Zielen (wechselZielVMAF 96) und hoechstens
+  wechselMaxProzent (140 %%) des alten Bildes. Fehlen danach Bilder, bleibt
+  das Original und wird beim naechsten Lauf erneut versucht. Ziehst du den
+  output-Ordner selbst hinein, bleiben die Ergebnisse darin.
   MP4 wird es nur, wenn nichts verloren geht (DTS-Ton, Bild-Untertitel und
   Schriften passen nicht hinein) - sonst MKV. Vorn kommt immer eine
   AAC-Tonspur dazu. Was schon ein Ergebnis in output hat, wird

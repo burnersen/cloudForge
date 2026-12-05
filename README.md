@@ -54,7 +54,7 @@ No terminal needed: drag files or whole folders onto a desktop icon, done.
 
 - **Auto-CQ with VMAF** – several spots of every film are converted as a trial and compared with the original. CloudForge picks the smallest file that still meets the quality target. Videos below 1080p are measured scaled up to 1080p, the way they look full screen.
 - **H.265 or AV1** – H.265 by default: Apple TV 4K, iPhone, Mac, Infuse and AirPlay play it directly. AV1 is about 10 % smaller at the same quality and faster to compute (measured on a 1080p test clip), but does not play everywhere (the Apple TV 4K, for example, only plays the sound). Switching takes one click, see [Using it](#-using-it).
-- **AV1 to H.265 afterwards** – AV1 videos you drop onto the icon become H.265 by themselves. The command `av1nachhevc` does it for a whole folder in place, without `output/`. The picture gets at most 20 % bigger than the AV1 (adjustable). Measured on a 1080p test clip: 3 % bigger, VMAF mean 94.5 against the AV1, converted at 1.5 times real time.
+- **AV1 to H.265 afterwards** – AV1 videos you drop onto the icon always become H.265, without gaps: also short clips, interlaced ones and AV1 files inside an `output` folder. A stricter quality target applies (VMAF 96, percentile 93), and the picture gets at most 40 % bigger than the AV1 (adjustable). The command `av1nachhevc` does it for a whole folder in place. With `codec=av1` it works the other way round: H.265 always becomes AV1. Measured on a lean 1080p AV1 test clip (1.9 Mbit/s): 30 % bigger gives VMAF mean 95.7 against the AV1, 62 % bigger 96.6; fatter AV1 files often hardly grow.
 - **Just drop files, the content decides** – a quick look with ffprobe (seconds) decides what happens, the file name does not matter. What is already right stays untouched, see [How CloudForge works](#-how-cloudforge-works).
 - **Not worth it? Then only remux** – if a file is already in the target format, H.264 smaller than 720p, interlaced (such as 1080i TV recordings), already very lean, or would hardly get smaller, the picture stays bit-identical. If the container is already right too, nothing is done at all.
 - **Dolby Vision becomes HDR10** – profiles 7 and 8 carry an HDR10 base layer, so they become an HDR10 video (with a line in the log). Profile 5 has none; such files are skipped and the original stays as it is.
@@ -76,9 +76,10 @@ First a quick look at the content decides what happens with a file (with `codec=
 | H.265 in MP4 (with `hvc1` and AAC in front) | nothing, it is finished and stays where it is |
 | H.265 otherwise | only remuxed: right container, `hvc1` tag, AAC track in front |
 | H.264 | converted if it gets at least `mindestErsparnisProzent` smaller; otherwise the picture stays, an MKV is remuxed, an MP4 stays and is renamed `NAME.h264.mp4`, so it is not measured again next time |
-| anything else (AV1, MPEG-2, VC-1, XviD …) | always converted, also without saving space (AV1 may get at most 20 % bigger) |
+| AV1 | always converted to H.265, with stricter targets (`wechselZielVMAF`, `wechselZielVMAFPerzentil`) and at most `wechselMaxProzent` (140 %) of the old picture |
+| anything else (MPEG-2, VC-1, XviD …) | always converted, also without saving space |
 
-With `codec=av1` the same applies with AV1 as the target; H.265 is then only converted if it is worth it. A file that becomes MKV because MP4 would lose something stays MKV, with an AAC track in front.
+With `codec=av1` the same applies with AV1 as the target, and H.265 then always becomes AV1, which is what the switch is for. Clips under 30 seconds are too short to measure; they are converted with a fixed, safe CRF (H.265: 18, about VMAF 97.5). If frames would be missing after converting AV1 to H.265 (or back), the original stays untouched and is tried again on the next run. If you drop the `output` folder itself, its files are handled by content too and the results stay in it. A file that becomes MKV because MP4 would lose something stays MKV, with an AAC track in front.
 
 Every file that is converted goes through five steps:
 
@@ -180,7 +181,8 @@ The settings are in `~/cloudforge/cloudforge.ini`; every entry is explained ther
 | `hevcPreset` | `superfast` | x265 preset. Measured on 4 cores at the same VMAF: `superfast` 1.3x real time, `faster` the same size but only 1.0x, `medium` 7 % smaller at 0.65x, `ultrafast` 1.7x but 30 % bigger. |
 | `hevcEncoder` | `auto` | `auto` takes NVENC if there is an Nvidia card, otherwise x265; `x265` or `nvenc` fix it. |
 | `keyframeSek` | `2` | Distance between keyframes in seconds (1 to 10). |
-| `av1nachhevcMaxProzent` | `120` | With `av1nachhevc`: the H.265 picture may cost at most this percentage of the AV1 picture (100 to 300). |
+| `wechselZielVMAF`, `wechselZielVMAFPerzentil` | `96`, `93` | Stricter quality targets when AV1 becomes H.265 (or H.265 becomes AV1 with `codec=av1`): every conversion costs some quality. Also used by `av1nachhevc`. |
+| `wechselMaxProzent` | `140` | In that case the new picture may cost at most this percentage of the old one (100 to 300); converted anyway. Up to 0.25.0 this was `av1nachhevcMaxProzent` (120), which is removed from the INI. |
 | `mindestErsparnisProzent` | `7` | If a file does not get at least this much smaller, it is only remuxed without loss. |
 | `kostenDeckelProzent` | `0` (off) | Cap like in NVENCForge: the new picture may cost at most this percentage of the old one – below the quality target if need be. |
 | `messfensterAnzahl`, `messfensterSek` | `4`, `9` | At this many spots the quality is measured, each this many seconds long (never below 8). |

@@ -14,6 +14,39 @@ import (
 	"time"
 )
 
+// Wechsel AV1 <-> H.265 (seit 0.26.0): in beide Richtungen, mit den
+// strengeren Zielen und dem eigenen Deckel.
+func TestWechsel(t *testing.T) {
+	e := standardWerte()
+	faelle := []struct {
+		ziel, quelle string
+		wechsel      bool
+	}{
+		{CodecHEVC, "av1", true}, {CodecHEVC, "AV1", true}, {CodecAV1, "hevc", true},
+		{CodecHEVC, "hevc", false}, {CodecAV1, "av1", false}, {CodecHEVC, "h264", false},
+		{CodecAV1, "h264", false}, {CodecHEVC, "mpeg2video", false},
+	}
+	for _, f := range faelle {
+		e.Codec = f.ziel
+		if bekommen := istWechsel(VideoInfo{VideoCodec: f.quelle}, e); bekommen != f.wechsel {
+			t.Errorf("Ziel %s, Quelle %s: Wechsel %v erwartet", f.ziel, f.quelle, f.wechsel)
+		}
+	}
+	w := wechselWerte(standardWerte())
+	if w.ZielVMAF != 96 || w.ZielVMAFPerzentil != 93 || w.KostenDeckelProzent != 140 {
+		t.Errorf("Wechsel-Werte %v / %v / %v", w.ZielVMAF, w.ZielVMAFPerzentil, w.KostenDeckelProzent)
+	}
+	hevc := standardWerte()
+	codecWerteAnwenden(&hevc)
+	fest := festerCRF(hevc) // hevc ab Werk: besserer Anker 18
+	if fest.CRF != 18 || !fest.OhneMessung || autoCQText(fest) != "entfaellt (zu kurz zum Messen), fester CRF 18" {
+		t.Errorf("fester CRF: %+v, %q", fest, autoCQText(fest))
+	}
+	if vmafText(0, 0) != "ohne VMAF-Messung" {
+		t.Errorf("vmafText ohne Messung: %q", vmafText(0, 0))
+	}
+}
+
 // Die Tabelle aus entscheidung.go, mit H.265 und mit AV1 als Ziel.
 func TestBildWeg(t *testing.T) {
 	faelle := []struct {
@@ -28,7 +61,7 @@ func TestBildWeg(t *testing.T) {
 		{CodecHEVC, "mpeg2video", false, bildImmerUmwandeln},
 		{CodecHEVC, "vc1", false, bildImmerUmwandeln},
 		{CodecAV1, "av1", false, bildBleibt},
-		{CodecAV1, "hevc", false, bildPruefen},
+		{CodecAV1, "hevc", false, bildImmerUmwandeln}, // Wechsel, seit 0.26.0
 		{CodecAV1, "h264", false, bildPruefen},
 		{CodecAV1, "mpeg4", false, bildImmerUmwandeln},
 	}
@@ -217,5 +250,74 @@ func TestEntscheidungMitEchtemFFmpeg(t *testing.T) {
 		if k := KandidatPruefen(datei, e); !k.NurUmpacken() || !k.LiegtRichtig {
 			t.Errorf("%s: muss fertig sein, bekommen %q", filepath.Base(datei), k.Grund)
 		}
+	}
+}
+
+// Wechsel mit echtem ffmpeg (seit 0.26.0): Ein kurzer AV1-Clip im
+// hineingezogenen output-Ordner wird H.265 im selben Ordner, ohne Messung
+// mit festem CRF. Umgekehrt wird mit codec=av1 ein kurzes H.265 zu AV1.
+func TestWechselMitEchtemFFmpeg(t *testing.T) {
+	ffmpeg := os.Getenv("CLOUDFORGE_TEST_FFMPEG")
+	ffprobe := os.Getenv("CLOUDFORGE_TEST_FFPROBE")
+	if ffmpeg == "" || ffprobe == "" {
+		t.Skip("CLOUDFORGE_TEST_FFMPEG und CLOUDFORGE_TEST_FFPROBE nicht gesetzt")
+	}
+	ctx := context.Background()
+	ordner := t.TempDir()
+	e := standardWerte()
+	e.FFmpegPfad, e.FFprobePfad = ffmpeg, ffprobe
+	e.ArbeitsOrdner = filepath.Join(ordner, "arbeit")
+	e.PlatzReserveGB = 0
+	codecWerteAnwenden(&e)
+	if err := os.MkdirAll(filepath.Join(ordner, "output"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.ArbeitsOrdner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	erzeugen := func(pfad string, video ...string) string {
+		befehl := exec.Command(ffmpeg, append(append([]string{"-nostdin", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4",
+			"-f", "lavfi", "-i", "sine=duration=4"}, video...), "-c:a", "aac", "-shortest", pfad)...)
+		if aus, err := befehl.CombinedOutput(); err != nil {
+			t.Fatalf("%s nicht erzeugbar: %v (%s)", pfad, err, aus)
+		}
+		return pfad
+	}
+	av1 := erzeugen(filepath.Join(ordner, "output", "clip.av1.mp4"), "-c:v", "libsvtav1", "-preset", "12")
+
+	gefunden, err := VideoDateienSuchen([]string{filepath.Join(ordner, "output")}, e)
+	if err != nil || len(gefunden) != 1 {
+		t.Fatalf("Suche im output-Ordner: %v, %v", gefunden, err)
+	}
+	k := KandidatPruefen(av1, e)
+	if !k.ImmerUmwandeln || !k.OhneMessung {
+		t.Fatalf("kurzes AV1: immer umwandeln ohne Messung erwartet, bekommen %q", k.Grund)
+	}
+	a := &Ablauf{Einstellungen: e, Anzeige: NeueAnzeige()}
+	ergebnis := a.EineDatei(ctx, av1)
+	if ergebnis.Eintrag.Status != StatusErledigt || ergebnis.Eintrag.CRF != 18 {
+		t.Fatalf("AV1 -> H.265: %q CRF %d (%s)", ergebnis.Eintrag.Status, ergebnis.Eintrag.CRF, ergebnis.Eintrag.Meldung)
+	}
+	ziel := filepath.Join(ordner, "output", "clip.h265.mp4")
+	if info, err := KopfdatenLesen(ffprobe, ziel); err != nil || info.VideoCodec != "hevc" {
+		t.Errorf("Ergebnis %s: %+v, %v", ziel, info, err)
+	}
+	if DateiGroesse(filepath.Join(ordner, "output", "originals", "clip.av1.mp4")) == 0 {
+		t.Error("das AV1 liegt nicht in output/originals")
+	}
+
+	// Umgekehrt: codec=av1 macht aus H.265 immer AV1.
+	e.Codec = CodecAV1
+	codecWerteAnwenden(&e)
+	hevc := erzeugen(filepath.Join(ordner, "serie.mp4"), "-c:v", "libx265", "-preset", "ultrafast",
+		"-x265-params", "log-level=error", "-tag:v", "hvc1")
+	a = &Ablauf{Einstellungen: e, Anzeige: NeueAnzeige()}
+	ergebnis = a.EineDatei(ctx, hevc)
+	if ergebnis.Eintrag.Status != StatusErledigt {
+		t.Fatalf("H.265 -> AV1: %q (%s)", ergebnis.Eintrag.Status, ergebnis.Eintrag.Meldung)
+	}
+	if info, err := KopfdatenLesen(ffprobe, ergebnis.ErgebnisPfad); err != nil || info.VideoCodec != "av1" {
+		t.Errorf("Ergebnis %s: %+v, %v", ergebnis.ErgebnisPfad, info, err)
 	}
 }

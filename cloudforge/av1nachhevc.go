@@ -15,10 +15,12 @@ package main
 //   - Das Ergebnis "film.h265.mp4" kommt in DENSELBEN Ordner, nicht nach
 //     output: Es ersetzt das AV1.
 //   - Es darf grösser werden als die Quelle (H.265 braucht mehr Bits als
-//     AV1), aber höchstens av1nachhevcMaxProzent (ab Werk 120 %). Bis dahin
-//     hält Auto-CQ das Qualitätsziel, gemessen am AV1; darüber greift der
-//     Kosten-Deckel (deckel.go) — Nutzerwunsch 05.12.2026: nur minimal
-//     grösser, gute Qualität, schnell.
+//     AV1), aber höchstens wechselMaxProzent (ab Werk 140 %). Bis dahin
+//     hält Auto-CQ die strengeren Wechsel-Ziele (wechselZielVMAF 96,
+//     wechselZielVMAFPerzentil 93), gemessen am AV1; darüber greift der
+//     Kosten-Deckel (deckel.go). Nutzerwunsch 05.12.2026: lieber etwas
+//     grösser, aber sicher gut und auf jeden Fall H.265. Seit 0.26.0 läuft
+//     ein AV1 beim normalen Reinziehen genauso (entscheidung.go, Wechsel).
 //   - Wo nur umgepackt würde, bleibt das Original liegen: Das Bild bliebe
 //     sonst AV1.
 // Das Original wird erst nach bestandener Prüfung weggeräumt, wie in der INI
@@ -40,8 +42,7 @@ func av1NachHEVCEinstellungen(e Einstellungen) Einstellungen {
 	e.Container = ContainerMP4
 	e.AusgabeOrdnerName = "" // das Ergebnis liegt neben dem Original
 	e.av1NachHEVC = true
-	e.KostenDeckelProzent = e.AV1NachHEVCMaxProzent
-	return e
+	return wechselWerte(e)
 }
 
 // av1NachHEVCStarten nimmt den aktuellen Ordner, wie mkv2mp4.
@@ -117,10 +118,11 @@ func av1NachHEVCAnkuendigung(dateien []string, e Einstellungen) string {
 		"Sie werden nach H.265 umgewandelt und als NAME.h265.mp4 in denselben Ordner\n"+
 		"gelegt (MKV, wenn MP4 etwas verlieren wuerde, etwa DTS-Ton oder\n"+
 		"Bild-Untertitel). Das Bild wird dabei hoechstens %.0f %% so gross wie das AV1\n"+
-		"(av1nachhevcMaxProzent in der INI), die Qualitaet so gut wie in dieser\n"+
-		"Grenze moeglich. Dazu kommt eine AAC-Tonspur, falls noch keine vorn steht.\n"+
+		"(wechselMaxProzent in der INI), die Qualitaet so gut wie in dieser\n"+
+		"Grenze moeglich (Ziel VMAF %s, Mittel %s). Dazu kommt eine AAC-Tonspur, falls noch keine vorn steht.\n"+
 		"Jedes Original wird danach %s - erst, wenn sein\n"+
 		"Ergebnis geprueft am Ziel liegt.\n\n"+
 		"Starten? j = ja, alles andere = nein: ",
-		len(dateien), groesseText(summe), text.String(), e.AV1NachHEVCMaxProzent, original)
+		len(dateien), groesseText(summe), text.String(), e.WechselMaxProzent,
+		komma(e.WechselZielVMAFPerzentil, 1), komma(e.WechselZielVMAF, 1), original)
 }

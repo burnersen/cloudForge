@@ -71,6 +71,9 @@ type DateiErgebnis struct {
 
 // autoCQText fasst die Wahl von Auto-CQ für die Anzeige zusammen.
 func autoCQText(a AutoCQErgebnis) string {
+	if a.OhneMessung {
+		return fmt.Sprintf("entfaellt (zu kurz zum Messen), fester CRF %d", a.CRF)
+	}
 	text := fmt.Sprintf("gewaehlt CRF %d, erwartet %s", a.CRF, vmafText(a.ErwarteterWert(), a.ErwarteterMittelwert()))
 	if a.AnteilQuelle > 0 {
 		text += fmt.Sprintf(", ~%.0f %% der Quelle", a.AnteilQuelle*100)
@@ -84,6 +87,9 @@ func autoCQText(a AutoCQErgebnis) string {
 // vmafText nennt einen VMAF-Wert. Wurde am Perzentil gemessen, steht der
 // Mittelwert dahinter — so bleibt er mit den Läufen bis 0.18.0 vergleichbar.
 func vmafText(wert, mittel float64) string {
+	if wert <= 0 {
+		return "ohne VMAF-Messung" // zu kurzer Clip, fester CRF (seit 0.26.0)
+	}
 	text := "VMAF " + komma(wert, 1)
 	if mittel > 0 && komma(mittel, 1) != komma(wert, 1) {
 		text += " (Mittel " + komma(mittel, 1) + ")"
@@ -171,10 +177,11 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	}
 	if kandidat.ImmerUmwandeln {
 		// Weder Zielformat noch H.264: umwandeln, auch wenn es kaum kleiner
-		// wird. AV1 darf als H.265 höchstens av1nachhevcMaxProzent kosten.
+		// wird. Beim Wechsel AV1 <-> H.265 mit strengeren Zielen und dem
+		// Deckel wechselMaxProzent (seit 0.26.0).
 		e.immerUmwandeln = true
-		if strings.EqualFold(info.VideoCodec, CodecAV1) && e.Codec == CodecHEVC {
-			e.KostenDeckelProzent = e.AV1NachHEVCMaxProzent
+		if istWechsel(info, e) {
+			e = wechselWerte(e)
 		}
 		if !e.av1NachHEVC {
 			anz.Zeile("  %s.", immerUmwandelnText(info, e))
@@ -252,8 +259,10 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 		umpacken.grund = umpackGrund(kandidat, e)
 		return a.umpackenUndAblegen(ctx, umpacken)
 	}
-	autoCQ, err := CRFFinden(ctx, lokaleQuelle, info, arbeitsplatz, e, anz.Messung)
-	if err != nil {
+	var autoCQ AutoCQErgebnis
+	if kandidat.OhneMessung {
+		autoCQ = festerCRF(e)
+	} else if autoCQ, err = CRFFinden(ctx, lokaleQuelle, info, arbeitsplatz, e, anz.Messung); err != nil {
 		return fehler("Qualitaetsmessung fehlgeschlagen", err)
 	}
 	anz.SchrittFertig(autoCQText(autoCQ))
@@ -343,6 +352,13 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	// verlustfrei umgepackt (seit 0.23.1, Nutzerwunsch 04.12.2026: lieber nicht
 	// umwandeln als kaputt). So gilt sie danach als erledigt und wird nicht
 	// bei jedem Lauf erneut stundenlang umgewandelt.
+	// Beim Wechsel (AV1 <-> H.265) hilft das nicht: das Bild bliebe im
+	// Format, das nicht gewollt ist. Dann ist es ein Fehler, und das Original
+	// bleibt für den nächsten Lauf (seit 0.26.0).
+	if !pruefung.Bestanden && pruefung.BilderFehlen && istWechsel(info, e) {
+		return fehler("beim Umwandeln fehlten Bilder ("+pruefung.ErsterFehler()+
+			") - das Original bleibt und wird beim naechsten Lauf erneut versucht", nil)
+	}
 	if !pruefung.Bestanden && pruefung.BilderFehlen {
 		os.Remove(lokalesErgebnis)
 		umpacken.grund = "beim Umwandeln wuerden Bilder fehlen (" + pruefung.ErsterFehler() + "), das Bild bleibt deshalb wie im Original"

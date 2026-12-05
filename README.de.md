@@ -56,7 +56,7 @@ Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Sc
 
 - **Auto-CQ mit VMAF** – an mehreren Stellen jedes Films wird probeweise umgewandelt und mit dem Original verglichen. Gewählt wird die kleinste Datei, die das Qualitätsziel noch hält. Videos unter 1080p werden dafür auf 1080p vergrößert gemessen – so, wie sie im Vollbild aussehen.
 - **H.265 oder AV1** – ab Werk H.265: das spielen Apple TV 4K, iPhone, Mac, Infuse und AirPlay ohne Umweg. AV1 wird bei gleicher Qualität etwa 10 % kleiner und schneller berechnet (gemessen an einem 1080p-Testclip), spielt aber längst nicht überall (das Apple TV 4K etwa zeigt dann nur Ton). Umgeschaltet wird mit einem Klick, siehe [Benutzen](#-benutzen).
-- **AV1 nachträglich nach H.265** – AV1-Videos, die du aufs Symbol ziehst, werden von selbst H.265. Der Befehl `av1nachhevc` macht das für einen ganzen Ordner an Ort und Stelle, ohne `output/`. Das Bild wird dabei höchstens 20 % größer als das AV1 (einstellbar). Gemessen an einem 1080p-Testclip: 3 % größer, VMAF-Mittel 94,5 gegen das AV1, umgewandelt mit 1,5-facher Echtzeit.
+- **AV1 nachträglich nach H.265** – AV1-Videos, die du aufs Symbol ziehst, werden immer H.265, ohne Lücke: auch kurze Clips, Halbbilder und AV1-Dateien in einem `output`-Ordner. Dabei gilt ein strengeres Qualitätsziel (VMAF 96, Perzentil 93), und das Bild wird höchstens 40 % größer als das AV1 (einstellbar). Der Befehl `av1nachhevc` macht das für einen ganzen Ordner an Ort und Stelle. Mit `codec=av1` geht es andersherum: H.265 wird dann immer AV1. Gemessen an einem schlanken 1080p-AV1-Testclip (1,9 Mbit/s): 30 % größer ergibt VMAF-Mittel 95,7 gegen das AV1, 62 % größer 96,6; fettere AV1 werden oft kaum größer.
 - **Einfach reinziehen, der Inhalt entscheidet** – ein kurzer Blick mit ffprobe (Sekunden) entscheidet, was passiert, der Dateiname zählt nicht. Was schon passt, wird nicht angefasst, siehe [So arbeitet CloudForge](#-so-arbeitet-cloudforge).
 - **Lohnt sich nicht? Dann nur umpacken** – ist eine Datei schon im Zielformat, H.264 unter 720p, aus Halbbildern (interlaced, etwa 1080i aus TV-Aufnahmen), schon sehr schlank oder würde sie kaum kleiner, bleibt das Bild bitgleich. Liegt sie auch schon im richtigen Behälter, passiert gar nichts.
 - **Dolby Vision wird HDR10** – Profil 7 und 8 haben eine HDR10-Grundschicht, daraus wird ein HDR10-Video (mit Zeile im Protokoll). Profil 5 hat keine, solche Dateien überspringt CloudForge ganz, das Original bleibt, wie es ist.
@@ -78,9 +78,10 @@ Zuerst entscheidet ein kurzer Blick auf den Inhalt, was mit einer Datei passiert
 | H.265 in MP4 (mit `hvc1` und AAC vorn) | nichts, ist fertig und bleibt liegen |
 | H.265 sonst | nur umpacken: richtiger Behälter, Kennung `hvc1`, AAC-Spur vorn |
 | H.264 | umwandeln, wenn es mindestens `mindestErsparnisProzent` kleiner wird; sonst bleibt das Bild, eine MKV wird umgepackt, eine MP4 bleibt liegen und heißt danach `NAME.h264.mp4`, damit sie beim nächsten Mal nicht wieder gemessen wird |
-| alles andere (AV1, MPEG-2, VC-1, XviD …) | immer umwandeln, auch ohne Ersparnis (AV1 darf höchstens 20 % größer werden) |
+| AV1 | immer nach H.265 umwandeln, mit strengeren Zielen (`wechselZielVMAF`, `wechselZielVMAFPerzentil`) und höchstens `wechselMaxProzent` (140 %) des alten Bildes |
+| alles andere (MPEG-2, VC-1, XviD …) | immer umwandeln, auch ohne Ersparnis |
 
-Mit `codec=av1` gilt dasselbe mit AV1 als Ziel; H.265 wird dann nur umgewandelt, wenn es sich lohnt. Wird eine Datei MKV, weil MP4 etwas verlieren würde, bleibt sie MKV, mit AAC-Spur vorn.
+Mit `codec=av1` gilt dasselbe mit AV1 als Ziel, und H.265 wird dann immer AV1, genau dafür ist der Umschalter da. Clips unter 30 Sekunden sind zu kurz zum Messen; sie werden mit festem, sicherem CRF umgewandelt (H.265: 18, etwa VMAF 97,5). Würden beim Umwandeln von AV1 nach H.265 (oder zurück) Bilder fehlen, bleibt das Original unangetastet und wird beim nächsten Lauf erneut versucht. Ziehst du den `output`-Ordner selbst hinein, entscheidet auch dort der Inhalt, und die Ergebnisse bleiben darin. Wird eine Datei MKV, weil MP4 etwas verlieren würde, bleibt sie MKV, mit AAC-Spur vorn.
 
 Jede Datei, die umgewandelt wird, durchläuft fünf Schritte:
 
@@ -182,7 +183,8 @@ Die Einstellungen stehen in `~/cloudforge/cloudforge.ini`; jeder Eintrag ist dor
 | `hevcPreset` | `superfast` | x265-Preset. Gemessen auf 4 Kernen bei gleichem VMAF: `superfast` 1,3x Echtzeit, `faster` gleich groß, aber nur 1,0x, `medium` 7 % kleiner bei 0,65x, `ultrafast` 1,7x, aber 30 % größer. |
 | `hevcEncoder` | `auto` | `auto` nimmt NVENC, wenn eine Nvidia-Karte da ist, sonst x265; `x265` oder `nvenc` legen es fest. |
 | `keyframeSek` | `2` | Abstand der Schlüsselbilder in Sekunden (1 bis 10). |
-| `av1nachhevcMaxProzent` | `120` | Bei `av1nachhevc`: so viel Prozent des AV1-Bildes darf das H.265-Bild höchstens kosten (100 bis 300). |
+| `wechselZielVMAF`, `wechselZielVMAFPerzentil` | `96`, `93` | Strengere Qualitätsziele, wenn AV1 zu H.265 wird (oder mit `codec=av1` H.265 zu AV1): jedes Umwandeln kostet etwas Qualität. Gilt auch für `av1nachhevc`. |
+| `wechselMaxProzent` | `140` | So viel Prozent des alten Bildes darf das neue dabei höchstens kosten (100 bis 300); umgewandelt wird trotzdem. Bis 0.25.0 hieß das `av1nachhevcMaxProzent` (120), es verschwindet aus der INI. |
 | `mindestErsparnisProzent` | `7` | Wird eine Datei nicht mindestens so viel kleiner, wird sie nur verlustfrei umgepackt. |
 | `kostenDeckelProzent` | `0` (aus) | Deckel wie bei NVENCForge: das neue Bild darf höchstens so viel Prozent des alten kosten – notfalls unter dem Qualitätsziel. |
 | `messfensterAnzahl`, `messfensterSek` | `4`, `9` | An so vielen Stellen wird die Qualität gemessen, je so viele Sekunden lang (nie unter 8). |
