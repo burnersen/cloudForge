@@ -54,10 +54,11 @@ No terminal needed: drag files or whole folders onto a desktop icon, done.
 
 - **Auto-CQ with VMAF** – several spots of every film are converted as a trial and compared with the original. CloudForge picks the smallest file that still meets the quality target. Videos below 1080p are measured scaled up to 1080p, the way they look full screen.
 - **H.265 or AV1** – H.265 by default: Apple TV 4K, iPhone, Mac, Infuse and AirPlay play it directly. AV1 is about 10 % smaller at the same quality and faster to compute (measured on a 1080p test clip), but does not play everywhere (the Apple TV 4K, for example, only plays the sound). Switching takes one click, see [Using it](#-using-it).
-- **AV1 to H.265 afterwards** – the command `av1nachhevc` converts AV1 videos you already have in a folder to H.265. The picture gets at most 20 % bigger than the AV1 (adjustable). Measured on a 1080p test clip: 3 % bigger, VMAF mean 94.5 against the AV1, converted at 1.5 times real time.
-- **Not worth it? Then only remux** – if a file is already AV1 with `codec=av1`, smaller than 720p, interlaced (such as 1080i TV recordings), already very lean, or would hardly get smaller, it is remuxed without loss. The picture stays bit-identical.
+- **AV1 to H.265 afterwards** – AV1 videos you drop onto the icon become H.265 by themselves. The command `av1nachhevc` does it for a whole folder in place, without `output/`. The picture gets at most 20 % bigger than the AV1 (adjustable). Measured on a 1080p test clip: 3 % bigger, VMAF mean 94.5 against the AV1, converted at 1.5 times real time.
+- **Just drop files, the content decides** – a quick look with ffprobe (seconds) decides what happens, the file name does not matter. What is already right stays untouched, see [How CloudForge works](#-how-cloudforge-works).
+- **Not worth it? Then only remux** – if a file is already in the target format, H.264 smaller than 720p, interlaced (such as 1080i TV recordings), already very lean, or would hardly get smaller, the picture stays bit-identical. If the container is already right too, nothing is done at all.
 - **Dolby Vision becomes HDR10** – profiles 7 and 8 carry an HDR10 base layer, so they become an HDR10 video (with a line in the log). Profile 5 has none; such files are skipped and the original stays as it is.
-- **MP4 or MKV** – MP4 by default, which iPhone and other Apple devices play without an extra app (H.265 with the `hvc1` tag Apple requires); MKV on request. The first audio track is always AAC, so every device has sound; the original tracks follow, as far as the container takes them (in MP4, DTS and TrueHD become AAC). The command `mkv2mp4` turns finished MKV files into MP4 later, with a bit-identical picture.
+- **MP4 or MKV** – MP4 by default, which iPhone and other Apple devices play without an extra app (H.265 with the `hvc1` tag Apple requires); MKV on request. The first audio track is always AAC, so every device has sound; the original tracks follow. MP4 only when nothing gets lost: DTS or TrueHD sound, picture subtitles and fonts do not fit into MP4, then it becomes MKV. The command `mkv2mp4` turns finished MKV files into MP4 later, with a bit-identical picture.
 - **Check chain** – size, duration, frame count, video format, audio and subtitle tracks are compared with the original; on request every result is read completely.
 - **Cancelling is expected**: close the window or press Ctrl+C, half-done work is cleaned up, CloudForge does not touch the original, finished work stays finished.
 - **Fetch the next file ahead** – while one film is converted, the next one is already coming from the cloud (saves about 3 minutes per film).
@@ -68,13 +69,24 @@ No terminal needed: drag files or whole folders onto a desktop icon, done.
 
 ## 🔄 How CloudForge works
 
-Every file goes through five steps:
+First a quick look at the content decides what happens with a file (with `codec=hevc` and `container=mp4`, as shipped):
+
+| Inside | What happens |
+|---|---|
+| H.265 in MP4 (with `hvc1` and AAC in front) | nothing, it is finished and stays where it is |
+| H.265 otherwise | only remuxed: right container, `hvc1` tag, AAC track in front |
+| H.264 | converted if it gets at least `mindestErsparnisProzent` smaller; otherwise the picture stays, an MKV is remuxed, an MP4 stays and is renamed `NAME.h264.mp4`, so it is not measured again next time |
+| anything else (AV1, MPEG-2, VC-1, XviD …) | always converted, also without saving space (AV1 may get at most 20 % bigger) |
+
+With `codec=av1` the same applies with AV1 as the target; H.265 is then only converted if it is worth it. A file that becomes MKV because MP4 would lose something stays MKV, with an AAC track in front.
+
+Every file that is converted goes through five steps:
 
 | Step | What happens |
 |---|---|
 | **1. Fetch the file** | Copy from the cloud folder to the local disk. CloudForge never computes on the cloud folder itself. If not a single byte arrives for 10 minutes (the cloud hangs), CloudForge gives up on this file and moves on to the next instead of waiting forever. |
 | **2. Measure quality** | Short pieces at 5 spots of the film are converted as a trial and compared with **VMAF** (a measure of picture quality, 100 = like the original). CloudForge picks the highest **CRF** (compression level) that still meets the target – by default a 5 % percentile of 92 (95 % of the measured frames reach at least VMAF 92) and at the same time a mean of at least 95. After that, the size of the result is roughly known; if it saves too little, the file is only remuxed. If the prediction is close to the threshold, a size probe at 20 spots across the whole film checks again before converting. |
-| **3. Convert** | H.265 with x265 (by default preset `superfast`, Main10) or AV1 with SVT-AV1 (preset 9), both 10 bit against banding in gradients, a keyframe every 2 seconds (for seeking and streaming). HDR10 keeps its colour information including mastering display and MaxCLL. Audio: an AAC track first (stereo 192 kbit/s, 5.1 at 384 kbit/s), the originals behind it. Text subtitles go into MP4 as `mov_text` with a three-letter language code; picture subtitles (PGS, VobSub) and font attachments do not fit into MP4 and are dropped there, which the log says. In MKV, subtitles, chapters and attachments stay. On request the picture is scaled down (`maxAufloesung`, such as 4K to 1080p). |
+| **3. Convert** | H.265 with x265 (by default preset `superfast`, Main10) or AV1 with SVT-AV1 (preset 9), both 10 bit against banding in gradients, a keyframe every 2 seconds (for seeking and streaming). HDR10 keeps its colour information including mastering display and MaxCLL. Audio: an AAC track first (stereo 192 kbit/s, 5.1 at 384 kbit/s), the originals behind it. Text subtitles go into MP4 as `mov_text` with a three-letter language code. If something does not fit into MP4 without loss (DTS sound, picture subtitles such as PGS or VobSub, fonts), the result is MKV, and the log says why. In MKV, subtitles, chapters and attachments stay. On request the picture is scaled down (`maxAufloesung`, such as 4K to 1080p). |
 | **4. Check** | The result is checked against the original: size, duration, frame count, video format (for H.265 in MP4 also the `hvc1` tag), all tracks. |
 | **5. File the result** | Upload under a temporary name – the result only appears under its real name once it is complete. Only then does the original move to `originals/`. |
 
@@ -145,7 +157,7 @@ Everything works in the terminal too:
 | `cloudforge -codec hevc` | make H.265 from now on (`av1` for AV1, `umschalten` toggles) |
 | `cloudforge -container mp4` | save results as MP4 from now on (`mkv` back, `umschalten` toggles) |
 | `av1nachhevc` | convert all AV1 videos in the current folder to H.265 and put them next to it as `NAME.h265.mp4`. The original only goes after the check has passed, the way `originalBehandlung` says. Asks first. |
-| `mkv2mp4` | remux all MKV in the current folder to MP4 (picture bit-identical, audio becomes AAC where needed), put them into `output/` and delete the originals – only after asking and only once the MP4 is checked at its destination. What MP4 cannot take stays. Also runs next to a CloudForge run. |
+| `mkv2mp4` | remux all MKV in the current folder to MP4 (picture bit-identical, an AAC track in front if there is none), put them into `output/` and delete the originals – only after asking and only once the MP4 is checked at its destination. What MP4 cannot take without loss (DTS sound, picture subtitles, fonts) stays MKV. Also runs next to a CloudForge run. |
 | `cloudforge -starter` | create the desktop icons again |
 | `cloudforge -hilfe` | all options |
 
@@ -164,7 +176,7 @@ The settings are in `~/cloudforge/cloudforge.ini`; every entry is explained ther
 | `zielVMAF` | `95` | Quality target for the mean – always applies, with the percentile as an extra safety net. So no file gets worse than with this value alone. 93 = visibly softer, 98 = hardly distinguishable from the original. |
 | `originalBehandlung` | `verschieben` | `verschieben` (move to `originals/`), `loeschen` (delete) or `behalten` (keep) |
 | `codec` | `hevc` | `hevc` (H.265, plays almost everywhere) or `av1` (a bit smaller, faster to compute, does not play everywhere). |
-| `container` | `mp4` | `mkv` or `mp4` (plays on iPhone and Mac without an extra app). In MP4, picture subtitles and font attachments are dropped. |
+| `container` | `mp4` | `mkv` or `mp4` (plays on iPhone and Mac without an extra app). If MP4 would lose something (DTS sound, picture subtitles, fonts), the file becomes MKV. |
 | `hevcPreset` | `superfast` | x265 preset. Measured on 4 cores at the same VMAF: `superfast` 1.3x real time, `faster` the same size but only 1.0x, `medium` 7 % smaller at 0.65x, `ultrafast` 1.7x but 30 % bigger. |
 | `hevcEncoder` | `auto` | `auto` takes NVENC if there is an Nvidia card, otherwise x265; `x265` or `nvenc` fix it. |
 | `keyframeSek` | `2` | Distance between keyframes in seconds (1 to 10). |
@@ -193,7 +205,7 @@ This is how CloudForge is built. It does not replace your own backup of anything
 - **It never computes on the cloud folder:** first copy down, then work, then copy up.
 - **An interrupted upload never looks like a finished result:** files only appear under their real name once complete.
 - **The original only moves once the result has passed the check chain** – and by default it is only moved to `originals/`, not deleted.
-- **Nothing is done twice:** whatever already has a result in `output/` is skipped. CloudForge never touches the folders `output/` and `originals/`, nor files ending in `.av1.mkv`, `.h264.mkv`, `.h265.mkv` and `.remux.mkv` (likewise with `.mp4` at the end). The only exception is `av1nachhevc`, which you call explicitly for AV1 results.
+- **Nothing is done twice:** whatever already has a result in `output/` is skipped, and CloudForge does not look into the folders `output/` and `originals/` when you drop a folder. What is already finished stays untouched (the content decides, not the name). An H.264 file that is not worth converting is called `NAME.h264.mp4` afterwards and is not measured again.
 - **Space in the cloud is only freed once you delete the `originals/` folders.** Look at a few results first.
 
 ## 🔨 Building it yourself

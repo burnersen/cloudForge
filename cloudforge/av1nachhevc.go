@@ -5,7 +5,8 @@
 package main
 
 // av1nachhevc (seit 0.24.0, Nutzerwunsch 04.12.2026): wandelt alle
-// AV1-Videos im aktuellen Ordner nach H.265 in MP4 um — auch frühere
+// AV1-Videos im aktuellen Ordner nach H.265 um (MP4, oder MKV, wenn MP4
+// etwas verlieren würde) — auch frühere
 // Ergebnisse wie "film.av1.mp4", die sonst nie wieder angefasst werden. Das
 // Apple TV 4K spielt kein AV1.
 //
@@ -113,8 +114,9 @@ func av1NachHEVCAnkuendigung(dateien []string, e Einstellungen) string {
 		OriginalBehalten:    "liegen gelassen",
 	}[e.OriginalBehandlung]
 	return fmt.Sprintf("\nav1nachhevc: %d AV1-Datei(en), zusammen %s:\n%s\n"+
-		"Sie werden nach H.265 in MP4 umgewandelt und als NAME.h265.mp4 in denselben\n"+
-		"Ordner gelegt. Das Bild wird dabei hoechstens %.0f %% so gross wie das AV1\n"+
+		"Sie werden nach H.265 umgewandelt und als NAME.h265.mp4 in denselben Ordner\n"+
+		"gelegt (MKV, wenn MP4 etwas verlieren wuerde, etwa DTS-Ton oder\n"+
+		"Bild-Untertitel). Das Bild wird dabei hoechstens %.0f %% so gross wie das AV1\n"+
 		"(av1nachhevcMaxProzent in der INI), die Qualitaet so gut wie in dieser\n"+
 		"Grenze moeglich. Dazu kommt eine AAC-Tonspur, falls noch keine vorn steht.\n"+
 		"Jedes Original wird danach %s - erst, wenn sein\n"+

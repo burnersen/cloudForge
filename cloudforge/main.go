@@ -36,7 +36,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.24.0"
+const appVersion = "0.25.0"
 
 func main() {
 	err := starten()
@@ -575,18 +575,23 @@ func eineDateiAnalysieren(ctx context.Context, anz *Anzeige, nummer, gesamt int,
 		groesseText(info.GroesseBytes), aufloesungText(info, e.MaxAufloesung), komma(info.FPS, 0),
 		uhrText(time.Duration(info.DauerSek)*time.Second))
 
-	// Wie im echten Lauf (KandidatPruefen): Unter 720p wird gar nicht gemessen.
-	if info.DolbyVision && !dolbyVisionUmwandelbar(info.DolbyVisionProfil) {
-		anz.Zeile("  Wuerde UEBERSPRUNGEN: %s", DolbyVision)
+	// Wie im echten Lauf (KandidatPruefen): Was nur umgepackt wird oder
+	// schon fertig ist, wird gar nicht gemessen.
+	k := KandidatPruefen(pfad, e)
+	switch {
+	case k.Fehler != nil:
+		return k.Fehler
+	case k.NurUmpacken() && k.LiegtRichtig:
+		anz.Zeile("  Bleibt, wie es ist: %s - liegt schon richtig", umpackGrund(k, e))
 		return nil
-	}
-	if unter720p(info.Breite, info.Hoehe) {
-		anz.Zeile("  Wuerde nur verlustfrei UMGEPACKT: %s", KleineAufloesung)
+	case k.NurUmpacken():
+		anz.Zeile("  Wuerde nur verlustfrei UMGEPACKT: %s", umpackGrund(k, e))
 		return nil
-	}
-	if info.Halbbilder {
-		anz.Zeile("  Wuerde nur verlustfrei UMGEPACKT: %s", Halbbilder)
+	case !k.Lohnt():
+		anz.Zeile("  Wuerde UEBERSPRUNGEN: %s", k.Grund)
 		return nil
+	case k.ImmerUmwandeln:
+		anz.Zeile("  %s.", immerUmwandelnText(info, e))
 	}
 
 	arbeitsplatz, err := os.MkdirTemp(e.ArbeitsOrdner, arbeitsVorsilbe)
@@ -773,17 +778,21 @@ func zeigeLohnende(kandidaten []Kandidat) {
 
 func zeigeUebersprungene(kandidaten []Kandidat) {
 	umpacken := make(map[Uebersprungen]int)
+	liegtRichtig := make(map[Uebersprungen]int)
 	uebersprungen := make(map[Uebersprungen]int)
 	for _, k := range kandidaten {
 		switch {
 		case k.Lohnt():
+		case k.NurUmpacken() && k.LiegtRichtig:
+			liegtRichtig[k.Grund]++
 		case k.NurUmpacken():
 			umpacken[k.Grund]++
 		default:
 			uebersprungen[k.Grund]++
 		}
 	}
-	gruendeZeigen("NUR VERLUSTFREI UMPACKEN (lohnt nicht umzuwandeln)", umpacken)
+	gruendeZeigen("NUR VERLUSTFREI UMPACKEN (das Bild bleibt)", umpacken)
+	gruendeZeigen("BLEIBT, WIE ES IST (liegt schon richtig)", liegtRichtig)
 	gruendeZeigen("UEBERSPRUNGEN", uebersprungen)
 }
 
@@ -911,8 +920,9 @@ AUFRUFE IM TERMINAL
                                  nach MP4 um, legt sie in den Unterordner
                                  "output" und loescht danach die Originale
                                  (fragt vorher nach). Laeuft auch neben einem
-                                 CloudForge-Lauf. Ton, den MP4 nicht aufnimmt,
-                                 wird AAC; Bild-Untertitel fallen weg.
+                                 CloudForge-Lauf. Vorn kommt eine AAC-Spur
+                                 dazu. Was MP4 nicht verlustfrei aufnimmt
+                                 (DTS, Bild-Untertitel), bleibt MKV.
 
   cloudforge -ini PFAD           andere Einstellungsdatei benutzen.
   cloudforge -hilfe              diese Uebersicht.
@@ -924,11 +934,20 @@ SO ARBEITET ES
 
   Die groessten Dateien kommen zuerst dran - sie bringen den meisten Platz.
 
-  Uebersprungen wird, was bereits ein Ergebnis hat, mit codec=av1 auch,
-  was schon AV1 ist (H.265-Quellen werden mit codec=hevc neu gerechnet), und
-  was sich nicht lohnt: Wird eine Datei nicht mindestens um
-  mindestErsparnisProzent kleiner, bleibt das Original (das steht schon
-  nach der Qualitaetsmessung fest, nicht erst nach dem Umwandeln).
+  Was drin ist, entscheidet, nicht der Name (mit codec=hevc und
+  container=mp4):
+    H.265 in MP4         bleibt liegen, nichts zu tun
+    H.265 sonst          wird nur umgepackt (Bild bleibt)
+    H.264                wird umgewandelt, wenn es mindestens um
+                         mindestErsparnisProzent kleiner wird (steht nach
+                         der Qualitaetsmessung fest); sonst bleibt das Bild
+                         und die Datei heisst danach NAME.h264.mp4
+    alles andere (AV1,   wird immer umgewandelt
+    MPEG-2, VC-1 ...)
+  MP4 wird es nur, wenn nichts verloren geht (DTS-Ton, Bild-Untertitel und
+  Schriften passen nicht hinein) - sonst MKV. Vorn kommt immer eine
+  AAC-Tonspur dazu. Was schon ein Ergebnis in output hat, wird
+  uebersprungen.
 
   Es rechnet immer nur ein CloudForge gleichzeitig. Ziehst du waehrenddessen
   weitere Dateien auf das Symbol, warten sie und kommen danach dran. Ein

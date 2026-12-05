@@ -113,7 +113,7 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 	pruefe("Datei vorhanden", true, fmt.Sprintf("%.0f MB", float64(groesse)/1024/1024))
 
 	// 2. Kleiner als die Quelle? Sonst war die ganze Mühe umsonst.
-	if mussKleinerSein && !e.av1NachHEVC {
+	if mussKleinerSein && !e.immerUmwandeln {
 		kleiner := ProzentKleiner(quelle.GroesseBytes, groesse)
 		if kleiner <= 0 {
 			pruefe("Kleiner geworden", false,

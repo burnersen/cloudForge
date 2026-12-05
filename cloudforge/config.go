@@ -87,6 +87,10 @@ type Einstellungen struct {
 	// av1NachHEVC: Befehl av1nachhevc (seit 0.24.0). AV1-Dateien werden auch
 	// dann nach HEVC gebracht, wenn das Ergebnis grösser wird.
 	av1NachHEVC bool
+	// immerUmwandeln: diese Datei wird umgewandelt, auch wenn sie dabei kaum
+	// kleiner oder sogar grösser wird (seit 0.25.0): ihr Bild ist weder im
+	// Zielformat noch H.264, etwa AV1, MPEG-2 oder VC-1 (entscheidung.go).
+	immerUmwandeln bool
 	// av1Werte hält AnkerNiedrig, AnkerHoch, CRFMin und CRFMax von AV1 fest,
 	// solange dort die HEVC-Werte stehen (codecWerteAnwenden) — damit die INI
 	// immer die richtigen AV1-Werte schreibt (av1Anker).
@@ -284,7 +288,7 @@ func iniAufbau() []iniZeile {
 		{"originalBehandlung", func(e Einstellungen) string { return e.OriginalBehandlung },
 			"verschieben = in den originals-Ordner (sicher, spart aber keinen Cloud-Platz)\n# loeschen    = in den Papierkorb der Cloud (spart sofort Platz)\n# behalten    = Original bleibt unberuehrt liegen"},
 		{"container", func(e Einstellungen) string { return e.Container },
-			"Behaelter (Container) des Ergebnisses: mkv oder mp4. mp4 spielt auf dem\n# iPhone, Apple TV, per AirPlay und im Browser; H.265 bekommt dort die\n# Apple-Kennung hvc1.\n# Ton (seit 0.24.0): die erste Spur ist immer AAC (spielt in jedem\n# Browser), danach folgen die Originalspuren. Was MP4 nicht aufnimmt (DTS,\n# TrueHD, Opus, FLAC), wird dort zu AAC.\n# MP4 nimmt weder Bild-Untertitel (Blu-ray, DVD) noch Anhaenge (Schriften)\n# auf: sie fallen weg, das Protokoll sagt es. Text-Untertitel kommen ins\n# MP4-Textformat: Text und Zeiten bleiben, Gestaltung faellt weg.\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\",\n# cloudforge -ausgabe oder cloudforge -container mkv|mp4|umschalten.\n# Ab Werk mp4 (seit 0.23.1, vorher mkv)."},
+			"Behaelter (Container) des Ergebnisses: mkv oder mp4. mp4 spielt auf dem\n# iPhone, Apple TV, per AirPlay und im Browser; H.265 bekommt dort die\n# Apple-Kennung hvc1.\n# Ton (seit 0.24.0): die erste Spur ist immer AAC (spielt in jedem\n# Browser), danach folgen die Originalspuren.\n# Was MP4 nicht verlustfrei aufnimmt (Ton wie DTS, TrueHD, Opus, FLAC,\n# Bild-Untertitel von Blu-ray und DVD, Anhaenge wie Schriften), bleibt MKV -\n# es geht nie etwas verloren (seit 0.25.0), das Protokoll nennt den Grund.\n# Text-Untertitel kommen ins MP4-Textformat: Text und Zeiten bleiben,\n# Gestaltung faellt weg.\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\",\n# cloudforge -ausgabe oder cloudforge -container mkv|mp4|umschalten.\n# Ab Werk mp4 (seit 0.23.1, vorher mkv)."},
 
 		{"codec", func(e Einstellungen) string { return e.Codec },
 			"Bildformat des Ergebnisses: hevc (H.265, ab Werk seit 0.24.0) oder av1.\n# hevc spielt ueberall auf Apple-Geraeten, auch auf dem Apple TV 4K und per\n# AirPlay; av1 wird bei gleicher Qualitaet etwas kleiner und ist auf der CPU\n# schneller, spielt aber auf aelteren Geraeten nicht.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\" oder\n# cloudforge -ausgabe (fragt Bildformat und Behaelter ab)."},

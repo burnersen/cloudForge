@@ -12,33 +12,6 @@ import (
 	"time"
 )
 
-func TestIstErgebnisDatei(t *testing.T) {
-	faelle := map[string]bool{
-		"film.av1.mkv":   true,
-		"film.h264.mkv":  true,
-		"film.h265.mkv":  true,
-		"film.remux.mkv": true,
-		"FILM.AV1.MKV":   true, // Gross/klein egal
-		// Vom Nutzer umbenannt (26.09.2026) — bleibt ein Ergebnis, wird nie umgewandelt.
-		"Beispiel_1080P_OHNE-schalter.av1.mkv": true,
-		"film.mkv":                             false,
-		"film.mp4":                             false,
-		// Seit 0.21.0 legt CloudForge auch MP4 ab (container=mp4) — beide
-		// Endungen gelten immer, damit nach dem Umschalten nichts doppelt läuft.
-		"film.av1.mp4":   true,
-		"film.h264.mp4":  true,
-		"FILM.REMUX.MP4": true,
-		"film.av1.m4v":   false, // diese Endung legt CloudForge nie ab
-		"av1.mkv":        false, // nur die Endung ".mkv" mit dem Namen "av1"
-		"av1.mp4":        false,
-	}
-	for name, erwartet := range faelle {
-		if bekommen := istErgebnisDatei(filepath.Join("Daten", name)); bekommen != erwartet {
-			t.Errorf("%s: %v erwartet, bekommen %v", name, erwartet, bekommen)
-		}
-	}
-}
-
 func TestUmpackSuffix(t *testing.T) {
 	faelle := map[string]string{
 		"h264": ".h264", "avc": ".h264", "hevc": ".h265", "H265": ".h265",
@@ -69,8 +42,8 @@ func legeAn(t *testing.T, wurzel string, namen ...string) {
 	}
 }
 
-// Die Suche nimmt nur echte Quellen: nichts aus output/originals und keine
-// Ergebnisse, auch wenn sie woanders liegen — genau wie NVENCForge.
+// Die Suche übergeht output und originals. Dateinamen zählen seit 0.25.0
+// nicht: Was in "verschoben.av1.mkv" steckt, entscheidet KandidatPruefen.
 func TestSucheUebergehtErgebnisse(t *testing.T) {
 	wurzel := t.TempDir()
 	legeAn(t, wurzel,
@@ -90,14 +63,8 @@ func TestSucheUebergehtErgebnisse(t *testing.T) {
 		namen = append(namen, filepath.Base(pfad))
 	}
 	slices.Sort(namen)
-	if !slices.Equal(namen, []string{"neu.mp4", "noch-einer.mkv"}) {
+	if !slices.Equal(namen, []string{"altbestand.h264.mkv", "neu.mp4", "noch-einer.mkv", "verschoben.av1.mkv"}) {
 		t.Errorf("gefunden: %v", namen)
-	}
-
-	// Direkt hineingezogen gilt dasselbe.
-	direkt, err := VideoDateienSuchen([]string{filepath.Join(wurzel, "verschoben.av1.mkv")}, standardWerte())
-	if err != nil || len(direkt) != 0 {
-		t.Errorf("ein hineingezogenes Ergebnis darf nicht gefunden werden: %v (%v)", direkt, err)
 	}
 }
 
@@ -179,8 +146,9 @@ func TestLaufBilanzZaehlt(t *testing.T) {
 
 func TestNurUmpackenGruende(t *testing.T) {
 	faelle := map[Uebersprungen]bool{
-		SchonAV1: true, SchonSchlank: true, KleineAufloesung: true, Halbbilder: true, DolbyVision: false,
-		ErgebnisDa: false, ZuKurz: false, ImOriginalOrdner: false, NichtMehrDa: false, NichtUebersprungen: false,
+		SchonZielBild: true, SchonGeprueft: true, SchonSchlank: true, KleineAufloesung: true, Halbbilder: true,
+		ZuKurz: true, DolbyVision: false, ErgebnisDa: false, ImOriginalOrdner: false, NichtMehrDa: false,
+		NichtUebersprungen: false,
 	}
 	for grund, erwartet := range faelle {
 		if bekommen := (Kandidat{Grund: grund}).NurUmpacken(); bekommen != erwartet {

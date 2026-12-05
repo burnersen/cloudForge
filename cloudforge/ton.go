@@ -8,15 +8,16 @@ package main
 //
 // Ton: Die erste Spur ist immer AAC, aus der ersten Tonspur der Quelle —
 // AAC spielt in jedem Browser (vault-player), auf jedem Apple-Gerät und per
-// AirPlay. Danach folgen alle Originalspuren unverändert. Was der Behälter
-// nicht aufnimmt (in MP4 etwa DTS oder TrueHD), wird ebenfalls AAC. Bis
-// 0.23.x wurde der Ton immer 1:1 kopiert, und die Datei blieb dafür MKV.
+// AirPlay. Danach folgen alle Originalspuren unverändert. Seit 0.25.0 wird
+// eine Datei MKV, wenn MP4 etwas nicht verlustfrei aufnimmt (container.go);
+// tonPlan und untertitelPlan wandeln oder lassen dann nichts mehr weg. Ihre
+// Regeln für MP4 (nicht Passendes wird AAC, Bild-Untertitel fallen weg)
+// bleiben als Sicherheitsnetz.
 // Die AAC-Einstellungen sind die aus NVENCForge (aformat, 48 kHz, höchstens
 // 5.1).
 //
-// Untertitel: MP4 nimmt nur Text auf (mov_text). Bild-Untertitel (Blu-ray,
-// DVD) fallen dort weg, ebenso Anhänge; spurenHinweise sagt es im Protokoll.
-// Ein OCR-Werkzeug, das sie in Text verwandeln könnte, gibt es hier nicht.
+// Untertitel: MP4 nimmt nur Text auf (mov_text). Ein OCR-Werkzeug, das
+// Bild-Untertitel in Text verwandeln könnte, gibt es hier nicht.
 // Jede Spur bekommt einen dreistelligen Sprachcode (ger, eng), den Apple
 // erwartet.
 

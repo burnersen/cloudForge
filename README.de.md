@@ -56,10 +56,11 @@ Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Sc
 
 - **Auto-CQ mit VMAF** – an mehreren Stellen jedes Films wird probeweise umgewandelt und mit dem Original verglichen. Gewählt wird die kleinste Datei, die das Qualitätsziel noch hält. Videos unter 1080p werden dafür auf 1080p vergrößert gemessen – so, wie sie im Vollbild aussehen.
 - **H.265 oder AV1** – ab Werk H.265: das spielen Apple TV 4K, iPhone, Mac, Infuse und AirPlay ohne Umweg. AV1 wird bei gleicher Qualität etwa 10 % kleiner und schneller berechnet (gemessen an einem 1080p-Testclip), spielt aber längst nicht überall (das Apple TV 4K etwa zeigt dann nur Ton). Umgeschaltet wird mit einem Klick, siehe [Benutzen](#-benutzen).
-- **AV1 nachträglich nach H.265** – der Befehl `av1nachhevc` wandelt schon fertige AV1-Videos eines Ordners nach H.265 um. Das Bild wird dabei höchstens 20 % größer als das AV1 (einstellbar). Gemessen an einem 1080p-Testclip: 3 % größer, VMAF-Mittel 94,5 gegen das AV1, umgewandelt mit 1,5-facher Echtzeit.
-- **Lohnt sich nicht? Dann nur umpacken** – ist eine Datei bei `codec=av1` schon AV1, kleiner als 720p, aus Halbbildern (interlaced, etwa 1080i aus TV-Aufnahmen), schon sehr schlank oder würde sie kaum kleiner, wird sie verlustfrei umgepackt. Das Bild bleibt bitgleich.
+- **AV1 nachträglich nach H.265** – AV1-Videos, die du aufs Symbol ziehst, werden von selbst H.265. Der Befehl `av1nachhevc` macht das für einen ganzen Ordner an Ort und Stelle, ohne `output/`. Das Bild wird dabei höchstens 20 % größer als das AV1 (einstellbar). Gemessen an einem 1080p-Testclip: 3 % größer, VMAF-Mittel 94,5 gegen das AV1, umgewandelt mit 1,5-facher Echtzeit.
+- **Einfach reinziehen, der Inhalt entscheidet** – ein kurzer Blick mit ffprobe (Sekunden) entscheidet, was passiert, der Dateiname zählt nicht. Was schon passt, wird nicht angefasst, siehe [So arbeitet CloudForge](#-so-arbeitet-cloudforge).
+- **Lohnt sich nicht? Dann nur umpacken** – ist eine Datei schon im Zielformat, H.264 unter 720p, aus Halbbildern (interlaced, etwa 1080i aus TV-Aufnahmen), schon sehr schlank oder würde sie kaum kleiner, bleibt das Bild bitgleich. Liegt sie auch schon im richtigen Behälter, passiert gar nichts.
 - **Dolby Vision wird HDR10** – Profil 7 und 8 haben eine HDR10-Grundschicht, daraus wird ein HDR10-Video (mit Zeile im Protokoll). Profil 5 hat keine, solche Dateien überspringt CloudForge ganz, das Original bleibt, wie es ist.
-- **MP4 oder MKV** – ab Werk MP4, das iPhone und andere Apple-Geräte ohne Zusatz-App abspielen (H.265 mit der Kennung `hvc1`, die Apple verlangt); auf Knopfdruck MKV. Die erste Tonspur ist immer AAC, damit jedes Gerät Ton hat; die Originalspuren folgen dahinter, soweit der Behälter sie aufnimmt (DTS und TrueHD werden in MP4 zu AAC). Schon fertige MKV macht der Befehl `mkv2mp4` nachträglich zu MP4, das Bild bleibt dabei bitgleich.
+- **MP4 oder MKV** – ab Werk MP4, das iPhone und andere Apple-Geräte ohne Zusatz-App abspielen (H.265 mit der Kennung `hvc1`, die Apple verlangt); auf Knopfdruck MKV. Die erste Tonspur ist immer AAC, damit jedes Gerät Ton hat; die Originalspuren folgen dahinter. MP4 wird es nur, wenn nichts verloren geht: DTS- oder TrueHD-Ton, Bild-Untertitel und Schriften passen nicht in MP4, dann wird es MKV. Schon fertige MKV macht der Befehl `mkv2mp4` nachträglich zu MP4, das Bild bleibt dabei bitgleich.
 - **Prüfkette** – Größe, Spieldauer, Bildanzahl, Ton- und Untertitelspuren werden mit dem Original verglichen; auf Wunsch wird jedes Ergebnis komplett durchgelesen.
 - **Abbrechen ist vorgesehen**: Fenster zu oder Strg+C, Halbfertiges wird weggeräumt, das Original fasst CloudForge dabei nicht an, Fertiges bleibt fertig.
 - **Nächste Datei vorab holen** – während ein Film umgewandelt wird, kommt der nächste schon aus der Cloud (spart etwa 3 Minuten je Film).
@@ -70,13 +71,24 @@ Bedient wird es ohne Terminal: Dateien oder ganze Ordner mit der Maus auf ein Sc
 
 ## 🔄 So arbeitet CloudForge
 
-Jede Datei durchläuft fünf Schritte:
+Zuerst entscheidet ein kurzer Blick auf den Inhalt, was mit einer Datei passiert (mit `codec=hevc` und `container=mp4`, wie ab Werk):
+
+| Drin ist | Was passiert |
+|---|---|
+| H.265 in MP4 (mit `hvc1` und AAC vorn) | nichts, ist fertig und bleibt liegen |
+| H.265 sonst | nur umpacken: richtiger Behälter, Kennung `hvc1`, AAC-Spur vorn |
+| H.264 | umwandeln, wenn es mindestens `mindestErsparnisProzent` kleiner wird; sonst bleibt das Bild, eine MKV wird umgepackt, eine MP4 bleibt liegen und heißt danach `NAME.h264.mp4`, damit sie beim nächsten Mal nicht wieder gemessen wird |
+| alles andere (AV1, MPEG-2, VC-1, XviD …) | immer umwandeln, auch ohne Ersparnis (AV1 darf höchstens 20 % größer werden) |
+
+Mit `codec=av1` gilt dasselbe mit AV1 als Ziel; H.265 wird dann nur umgewandelt, wenn es sich lohnt. Wird eine Datei MKV, weil MP4 etwas verlieren würde, bleibt sie MKV, mit AAC-Spur vorn.
+
+Jede Datei, die umgewandelt wird, durchläuft fünf Schritte:
 
 | Schritt | Was passiert |
 |---|---|
 | **1. Datei holen** | Kopie aus dem Cloud-Ordner auf die lokale Platte. Auf dem Cloud-Ordner selbst wird nie gerechnet. Kommt dabei 10 Minuten lang kein einziges Byte an (Cloud hängt), gibt CloudForge diese Datei auf und macht mit der nächsten weiter, statt ewig zu warten. |
 | **2. Qualität messen** | Kurze Stücke an 5 Stellen des Films werden probeweise umgewandelt und per **VMAF** (ein Maß für die Bildqualität, 100 = wie das Original) verglichen. Gewählt wird der höchste **CRF** (Kompressionsstufe), der das Ziel mindestens hält – ab Werk ein 5-%-Perzentil von 92 (95 % der gemessenen Bilder erreichen mindestens VMAF 92) und zugleich ein Mittelwert von mindestens 95. Danach steht auch fest, wie groß das Ergebnis etwa wird; spart es zu wenig, wird die Datei nur umgepackt. Liegt die Vorhersage knapp an der Schwelle, prüft eine Größenprobe an 20 Stellen über den ganzen Film nach, bevor umgewandelt wird. |
-| **3. Umwandeln** | H.265 mit x265 (ab Werk preset `superfast`, Main10) oder AV1 mit SVT-AV1 (preset 9), jeweils 10 Bit gegen Streifen in Farbverläufen, ein Schlüsselbild alle 2 Sekunden (zum Spulen und Streamen). HDR10 behält seine Farbangaben samt Mastering-Display und MaxCLL. Ton: vorn eine AAC-Spur (Stereo 192 kbit/s, 5.1 mit 384 kbit/s), dahinter die Originale. Textuntertitel kommen in MP4 als `mov_text` mit dreistelligem Sprachcode; Bild-Untertitel (PGS, VobSub) und Schrift-Anhänge nimmt MP4 nicht auf, sie fallen dort weg, das steht im Protokoll. In MKV bleiben Untertitel, Kapitel und Anhänge erhalten. Auf Wunsch wird dabei verkleinert (`maxAufloesung`, etwa 4K auf 1080p). |
+| **3. Umwandeln** | H.265 mit x265 (ab Werk preset `superfast`, Main10) oder AV1 mit SVT-AV1 (preset 9), jeweils 10 Bit gegen Streifen in Farbverläufen, ein Schlüsselbild alle 2 Sekunden (zum Spulen und Streamen). HDR10 behält seine Farbangaben samt Mastering-Display und MaxCLL. Ton: vorn eine AAC-Spur (Stereo 192 kbit/s, 5.1 mit 384 kbit/s), dahinter die Originale. Textuntertitel kommen in MP4 als `mov_text` mit dreistelligem Sprachcode. Passt etwas nicht verlustfrei in MP4 (DTS-Ton, Bild-Untertitel wie PGS oder VobSub, Schriften), wird das Ergebnis MKV, der Grund steht im Protokoll. In MKV bleiben Untertitel, Kapitel und Anhänge erhalten. Auf Wunsch wird dabei verkleinert (`maxAufloesung`, etwa 4K auf 1080p). |
 | **4. Prüfen** | Das Ergebnis wird gegen das Original geprüft: Größe, Spieldauer, Anzahl der Bilder, Bildformat (bei H.265 in MP4 auch die Kennung `hvc1`), alle Spuren. |
 | **5. Ergebnis ablegen** | Hochladen unter einem Zwischennamen – unter seinem richtigen Namen erscheint das Ergebnis erst, wenn es vollständig da ist. Erst dann wandert das Original nach `originals/`. |
 
@@ -147,7 +159,7 @@ Alles geht auch im Terminal:
 | `cloudforge -codec hevc` | ab jetzt H.265 erzeugen (`av1` für AV1, `umschalten` wechselt) |
 | `cloudforge -container mp4` | Ergebnisse ab jetzt als MP4 speichern (`mkv` zurück, `umschalten` wechselt) |
 | `av1nachhevc` | alle AV1-Videos im aktuellen Ordner nach H.265 umwandeln und als `NAME.h265.mp4` daneben legen. Das Original geht erst nach bestandener Prüfung weg, so wie `originalBehandlung` es sagt. Fragt vorher nach. |
-| `mkv2mp4` | alle MKV im aktuellen Ordner nach MP4 umpacken (Bild bitgleich, Ton wird wo nötig AAC), nach `output/` legen und die Originale löschen – erst nach Rückfrage und nur, wenn die MP4 geprüft am Ziel liegt. Was MP4 nicht aufnehmen kann, bleibt liegen. Läuft auch neben einem CloudForge-Lauf. |
+| `mkv2mp4` | alle MKV im aktuellen Ordner nach MP4 umpacken (Bild bitgleich, vorn eine AAC-Spur, falls keine da ist), nach `output/` legen und die Originale löschen – erst nach Rückfrage und nur, wenn die MP4 geprüft am Ziel liegt. Was MP4 nicht verlustfrei aufnimmt (DTS-Ton, Bild-Untertitel, Schriften), bleibt MKV. Läuft auch neben einem CloudForge-Lauf. |
 | `cloudforge -starter` | die Schreibtisch-Symbole neu anlegen |
 | `cloudforge -hilfe` | alle Möglichkeiten |
 
@@ -166,7 +178,7 @@ Die Einstellungen stehen in `~/cloudforge/cloudforge.ini`; jeder Eintrag ist dor
 | `zielVMAF` | `95` | Qualitätsziel für den Mittelwert – gilt immer, beim Perzentil als Sicherheitsnetz zusätzlich. So wird keine Datei schlechter als mit diesem Wert allein. 93 = sichtbar weicher, 98 = kaum vom Original zu unterscheiden. |
 | `originalBehandlung` | `verschieben` | `verschieben` (nach `originals/`), `loeschen` oder `behalten` |
 | `codec` | `hevc` | `hevc` (H.265, spielt fast überall) oder `av1` (etwas kleiner, schneller berechnet, spielt nicht überall). |
-| `container` | `mp4` | `mkv` oder `mp4` (spielt auf iPhone und Mac ohne Zusatz-App). In MP4 fallen Bild-Untertitel und Schrift-Anhänge weg. |
+| `container` | `mp4` | `mkv` oder `mp4` (spielt auf iPhone und Mac ohne Zusatz-App). Würde MP4 etwas verlieren (DTS-Ton, Bild-Untertitel, Schriften), wird die Datei MKV. |
 | `hevcPreset` | `superfast` | x265-Preset. Gemessen auf 4 Kernen bei gleichem VMAF: `superfast` 1,3x Echtzeit, `faster` gleich groß, aber nur 1,0x, `medium` 7 % kleiner bei 0,65x, `ultrafast` 1,7x, aber 30 % größer. |
 | `hevcEncoder` | `auto` | `auto` nimmt NVENC, wenn eine Nvidia-Karte da ist, sonst x265; `x265` oder `nvenc` legen es fest. |
 | `keyframeSek` | `2` | Abstand der Schlüsselbilder in Sekunden (1 bis 10). |
@@ -195,7 +207,7 @@ So ist CloudForge gebaut. Eine eigene Sicherung von allem, was unersetzlich ist,
 - **Auf dem Cloud-Ordner wird nie gerechnet:** erst herunterkopieren, dann arbeiten, dann hochkopieren.
 - **Ein abgebrochener Upload sieht nie wie ein fertiges Ergebnis aus:** Dateien erscheinen erst vollständig unter ihrem richtigen Namen.
 - **Das Original wird erst bewegt, wenn das Ergebnis die Prüfkette bestanden hat** – und ab Werk nur nach `originals/` verschoben, nicht gelöscht.
-- **Nichts wird doppelt gemacht:** Was schon ein Ergebnis in `output/` hat, wird übersprungen. Die Ordner `output/` und `originals/` sowie Dateien auf `.av1.mkv`, `.h264.mkv`, `.h265.mkv` und `.remux.mkv` (ebenso mit `.mp4` am Ende) fasst CloudForge nie an. Einzige Ausnahme ist `av1nachhevc`, das du ausdrücklich für AV1-Ergebnisse aufrufst.
+- **Nichts wird doppelt gemacht:** Was schon ein Ergebnis in `output/` hat, wird übersprungen, und in die Ordner `output/` und `originals/` schaut CloudForge nicht, wenn du einen Ordner reinziehst. Was schon fertig ist, bleibt unangetastet (der Inhalt entscheidet, nicht der Name). Eine H.264-Datei, bei der sich das Umwandeln nicht lohnt, heißt danach `NAME.h264.mp4` und wird nicht noch einmal gemessen.
 - **Platz in der Cloud wird erst frei, wenn du die `originals/`-Ordner löschst.** Schau dir vorher ein paar Ergebnisse an.
 
 ## 🔨 Selbst bauen

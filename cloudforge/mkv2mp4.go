@@ -157,10 +157,11 @@ func mkv2mp4Ankuendigung(dateien []string, ausgabe string) string {
 		fmt.Fprintf(&text, "  ... und %d weitere\n", rest)
 	}
 	return fmt.Sprintf("\nmkv2mp4: %d MKV-Datei(en), zusammen %s:\n%s\n"+
-		"Sie werden verlustfrei nach MP4 umgepackt (Bild und Ton unveraendert) und\n"+
-		"nach %s gelegt.\n"+
+		"Sie werden verlustfrei nach MP4 umgepackt (Bild und Ton unveraendert, vorn\n"+
+		"kommt eine AAC-Spur dazu, falls keine da ist) und nach %s gelegt.\n"+
 		"Jedes Original wird danach GELOESCHT - erst, wenn seine MP4 geprueft am\n"+
-		"Ziel liegt. Was MP4 nicht aufnehmen kann, bleibt als MKV liegen.\n\n"+
+		"Ziel liegt. Was MP4 nicht verlustfrei aufnimmt (DTS-Ton, Bild-Untertitel,\n"+
+		"Schriften), bleibt als MKV liegen.\n\n"+
 		"Starten? j = ja, alles andere = nein: ",
 		len(dateien), groesseText(summe), text.String(), ausgabe)
 }

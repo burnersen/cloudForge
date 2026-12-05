@@ -35,32 +35,12 @@ func zielSuffixFuer(e Einstellungen) string {
 	return ".av1"
 }
 
-// ergebnisSuffixe kennzeichnen alles, was CloudForge selbst erzeugt: ".av1"
-// beim Umwandeln, die übrigen beim verlustfreien Umpacken (seit 0.11.0, wie
-// NVENCForge: dort heissen sie skipInputSuffixes). Eine Datei mit einer dieser
-// Kennungen vor ".mkv" oder ".mp4" wird nie wieder angefasst — so erkennt
-// CloudForge seine Ergebnisse, auch wenn sie längst nicht mehr im
-// output-Ordner liegen. Der Preis seit 0.21.0: Ein fremdes Original namens
-// "film.h264.mp4" gilt ebenfalls als Ergebnis und bleibt liegen.
+// ergebnisSuffixe kennzeichnen alles, was CloudForge selbst erzeugt
+// (seit 0.11.0, wie NVENCForge). Bis 0.24.0 wurde eine Datei mit einer dieser
+// Kennungen nie wieder angefasst; seit 0.25.0 entscheidet der Inhalt
+// (entscheidung.go) — die Kennungen dienen nur noch dem Namen des Ergebnisses
+// und ".h264" als Zeichen "schon geprüft".
 var ergebnisSuffixe = []string{".av1", ".h264", ".h265", ".remux"}
-
-// istErgebnisDatei sagt, ob der Name nach einem Ergebnis von CloudForge
-// aussieht ("film.av1.mkv", "film.h264.mp4", ...).
-func istErgebnisDatei(pfad string) bool {
-	name := strings.ToLower(filepath.Base(pfad))
-	for _, endung := range ergebnisEndungen {
-		if !strings.HasSuffix(name, endung) {
-			continue
-		}
-		ohneEndung := strings.TrimSuffix(name, endung)
-		for _, suffix := range ergebnisSuffixe {
-			if strings.HasSuffix(ohneEndung, suffix) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // umpackSuffix benennt ein umgepacktes Ergebnis nach dem Codec, den es
 // unverändert behält — genau wie NVENCForge (remuxSuffix).
@@ -82,12 +62,13 @@ type Uebersprungen string
 
 const (
 	NichtUebersprungen Uebersprungen = ""
-	SchonAV1           Uebersprungen = "ist bereits AV1"
+	SchonZielBild      Uebersprungen = "Bild ist schon im Zielformat"
+	SchonGeprueft      Uebersprungen = "ist H.264 und traegt .h264 im Namen: schon geprueft, Umwandeln lohnt nicht"
 	SchonSchlank       Uebersprungen = "Bitrate schon zu niedrig, nichts zu holen"
 	KleineAufloesung   Uebersprungen = "Aufloesung unter 720p"
 	ErgebnisDa         Uebersprungen = "Ergebnis liegt bereits im Ausgabeordner"
 	KeineVideospur     Uebersprungen = "keine brauchbare Videospur"
-	ZuKurz             Uebersprungen = "zu kurz zum Messen"
+	ZuKurz             Uebersprungen = "zu kurz zum Messen (unter 30 Sekunden)"
 	NichtMehrDa        Uebersprungen = "Datei ist nicht mehr da"
 	ImOriginalOrdner   Uebersprungen = "liegt im Ordner fuer Originale, wurde schon umgewandelt"
 	DolbyVision        Uebersprungen = "Dolby Vision ohne HDR10-Grundschicht (Profil 5) - wird nicht angefasst, Original bleibt"
@@ -103,19 +84,33 @@ type Kandidat struct {
 	Grund            Uebersprungen
 	Fehler           error
 	SparSchaetzungMB float64
+
+	// ImmerUmwandeln: umwandeln ohne Mindestersparnis (entscheidung.go).
+	ImmerUmwandeln bool
+	// LiegtRichtig: nur mit NurUmpacken — Behälter, Apple-Kennung und
+	// AAC-Spur passen schon, es gibt nichts zu tun (behaelterPasst).
+	LiegtRichtig bool
 }
 
 // Lohnt sagt, ob die Datei umgewandelt wird.
 func (k Kandidat) Lohnt() bool { return k.Grund == NichtUebersprungen && k.Fehler == nil }
 
-// NurUmpacken sagt, ob die Datei statt umgewandelt nur verlustfrei
-// umgepackt wird (seit 0.11.0, wie NVENCForge): Sie ist schon AV1, ihre
-// Bitrate liegt so tief, dass ein Umwandeln nichts mehr herausholt, oder sie
-// ist kleiner als 720p (seit 0.12.0), oder sie besteht aus Halbbildern
-// (seit 0.23.0, siehe VideoInfo.Halbbilder).
+// NurUmpacken sagt, ob das Bild bleibt, wie es ist (seit 0.11.0, wie
+// NVENCForge): Es ist schon im Zielformat, seine Bitrate liegt so tief, dass
+// ein Umwandeln nichts mehr herausholt, es ist kleiner als 720p (seit
+// 0.12.0), besteht aus Halbbildern (seit 0.23.0, siehe VideoInfo.Halbbilder),
+// ist zu kurz zum Messen oder schon geprüft (seit 0.25.0). Dann wird nur
+// umgepackt — oder gar nichts getan, wenn es schon richtig liegt
+// (LiegtRichtig).
 func (k Kandidat) NurUmpacken() bool {
-	return k.Fehler == nil && (k.Grund == SchonAV1 || k.Grund == SchonSchlank ||
-		k.Grund == KleineAufloesung || k.Grund == Halbbilder)
+	if k.Fehler != nil {
+		return false
+	}
+	switch k.Grund {
+	case SchonZielBild, SchonGeprueft, SchonSchlank, KleineAufloesung, Halbbilder, ZuKurz:
+		return true
+	}
+	return false
 }
 
 // Unter 720p wird nie umgewandelt, nur verlustfrei umgepackt (seit 0.12.0,
@@ -151,7 +146,10 @@ const mindestDauerSek = 30
 // Unterordnern durchsucht — so wie der Nutzer sie hineinzieht.
 //
 // Ausgabe- und Original-Ordner werden dabei übersprungen, sonst würde das
-// Programm seine eigenen Ergebnisse erneut verarbeiten.
+// Programm seine eigenen Ergebnisse erneut verarbeiten. Dateinamen zählen
+// seit 0.25.0 nicht mehr (Nutzerwunsch 05.12.2026): Auch "film.h265.mp4"
+// wird angeschaut, was drin ist, entscheidet KandidatPruefen — bei einem
+// fertigen Ergebnis dauert das Sekunden.
 func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 	gesehen := make(map[string]bool)
 	var gefunden []string
@@ -163,7 +161,7 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 		}
 
 		if !zustand.IsDir() {
-			if istVideodatei(pfad) && (!istErgebnisDatei(pfad) || av1Erlaubt(pfad, e)) {
+			if istVideodatei(pfad) {
 				if voll, err := filepath.Abs(pfad); err == nil && !gesehen[voll] {
 					gesehen[voll] = true
 					gefunden = append(gefunden, voll)
@@ -183,7 +181,7 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 				}
 				return nil
 			}
-			if !istVideodatei(p) || (istErgebnisDatei(p) && !av1Erlaubt(p, e)) {
+			if !istVideodatei(p) {
 				return nil
 			}
 			voll, err := filepath.Abs(p)
@@ -201,13 +199,6 @@ func VideoDateienSuchen(pfade []string, e Einstellungen) ([]string, error) {
 
 	sort.Strings(gefunden)
 	return gefunden, nil
-}
-
-// av1Erlaubt: av1nachhevc nimmt auch frühere Ergebnisse ("film.av1.mp4").
-// Ob wirklich AV1 drin ist, entscheidet danach der Inhalt, nicht der Name
-// (KandidatPruefen, av1DateienSuchen) — ein Name kann auch falsch sein.
-func av1Erlaubt(pfad string, e Einstellungen) bool {
-	return e.av1NachHEVC
 }
 
 func istVideodatei(pfad string) bool {
@@ -361,51 +352,92 @@ func KandidatPruefen(pfad string, e Einstellungen) Kandidat {
 		k.Grund = DolbyVision
 		return k
 	}
-	istAV1 := strings.EqualFold(info.VideoCodec, "av1")
 	if e.av1NachHEVC {
 		// av1nachhevc: nur AV1, und auch kleine oder schlanke Dateien — sie
 		// sollen ja auf dem Apple TV spielen, nicht kleiner werden.
-		if !istAV1 {
+		if !strings.EqualFold(info.VideoCodec, "av1") {
 			k.Grund = KeinAV1
 		} else if info.DauerSek < 1 {
 			k.Grund = ZuKurz
 		}
-		return k
-	}
-	if istAV1 && e.Codec == CodecAV1 {
-		k.Grund = SchonAV1
-		return k
-	}
-	// Vor der Mindestdauer: Umpacken braucht keine Messfenster, auch ein
-	// kurzes kleines Video wird also umgepackt statt liegengelassen.
-	if unter720p(info.Breite, info.Hoehe) {
-		k.Grund = KleineAufloesung
-		return k
-	}
-	if info.Halbbilder {
-		k.Grund = Halbbilder
-		return k
-	}
-	if info.DauerSek < mindestDauerSek {
-		k.Grund = ZuKurz
+		k.ImmerUmwandeln = k.Grund == NichtUebersprungen
 		return k
 	}
 
+	// Was mit dem Bild geschieht, entscheidet allein sein Inhalt
+	// (entscheidung.go). Ein fertiges Ergebnis kostet so nur das ffprobe.
+	switch bildWeg(info, e) {
+	case bildBleibt:
+		k.Grund = SchonZielBild
+		k.LiegtRichtig = behaelterPasst(info, e)
+		return k
+	case bildImmerUmwandeln:
+		// Halbbilder lassen sich nicht sauber umwandeln, für zu kurze
+		// Dateien gibt es keine Messfenster: dann bleibt das Bild.
+		switch {
+		case info.Halbbilder:
+			k.Grund = Halbbilder
+		case info.DauerSek < mindestDauerSek:
+			k.Grund = ZuKurz
+		default:
+			k.ImmerUmwandeln = true
+			_, zielHoehe, _ := ergebnisMasseFuer(info, e)
+			k.SparSchaetzungMB = sparSchaetzungMB(info, BitratenBodenKbps(zielHoehe, info.FPS))
+			return k
+		}
+		k.LiegtRichtig = behaelterPasst(info, e)
+		return k
+	}
+
+	// bildPruefen: H.264 (mit codec=av1 auch H.265) wird nur umgewandelt,
+	// wenn es sich lohnt. "film.h264.mp4" mit H.264 darin hat CloudForge
+	// schon geprüft — nicht noch einmal messen (Nutzerwunsch 05.12.2026).
+	if traegtKennung(info.Pfad, ".h264") && istH264(info.VideoCodec) {
+		k.Grund = SchonGeprueft
+		k.LiegtRichtig = behaelterPasst(info, e)
+		return k
+	}
+	k.Grund = lohntNichtVorab(info, e)
+	if k.Grund != NichtUebersprungen {
+		k.LiegtRichtig = behaelterPasst(info, e)
+		return k
+	}
+	_, zielHoehe, _ := ergebnisMasseFuer(info, e)
+	k.SparSchaetzungMB = sparSchaetzungMB(info, bitratenBoden(info, zielHoehe, e))
+	return k
+}
+
+// lohntNichtVorab nennt den Grund, aus dem sich das Umwandeln schon nach den
+// Kopfdaten nicht lohnt, oder NichtUebersprungen.
+func lohntNichtVorab(info VideoInfo, e Einstellungen) Uebersprungen {
+	// Vor der Mindestdauer: Umpacken braucht keine Messfenster, auch ein
+	// kurzes kleines Video wird also umgepackt statt liegengelassen.
+	if unter720p(info.Breite, info.Hoehe) {
+		return KleineAufloesung
+	}
+	if info.Halbbilder {
+		return Halbbilder
+	}
+	if info.DauerSek < mindestDauerSek {
+		return ZuKurz
+	}
 	// Die Untergrenze richtet sich nach der Grösse des ERGEBNISSES (seit
 	// 0.17.0, wie NVENCForge): Ein 4K-Film mit 4 Mbit/s ist für 4K schon
 	// schlank, auf 1080p verkleinert aber gut zu verkleinern.
 	_, zielHoehe, _ := ergebnisMasseFuer(info, e)
+	if info.VideoBitrateKbps <= bitratenBoden(info, zielHoehe, e) {
+		return SchonSchlank
+	}
+	return NichtUebersprungen
+}
+
+// bitratenBoden: H.265 braucht für dieselbe Qualität etwas mehr als AV1.
+func bitratenBoden(info VideoInfo, zielHoehe int, e Einstellungen) int {
 	boden := BitratenBodenKbps(zielHoehe, info.FPS)
 	if e.Codec == CodecHEVC {
 		boden = boden * hevcBodenFaktor / 100
 	}
-	if info.VideoBitrateKbps <= boden {
-		k.Grund = SchonSchlank
-		return k
-	}
-
-	k.SparSchaetzungMB = sparSchaetzungMB(info, boden)
-	return k
+	return boden
 }
 
 // BitratenBodenKbps ist die Bitrate, unterhalb derer sich das Umwandeln nicht

@@ -35,11 +35,11 @@ func TestErgebnisEndung(t *testing.T) {
 			Tonspuren:        []Tonspur{{Codec: "aac"}, {Codec: "ac3"}, {Codec: "eac3"}, {Codec: "mp3"}, {Codec: "alac"}},
 			UntertitelCodecs: []string{"subrip", "ass", "mov_text", "webvtt"}}, false, endungMP4, false},
 		{"ohne Ton", ContainerMP4, VideoInfo{VideoCodec: "h264"}, false, endungMP4, false},
-		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMP4, false},
-		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMP4, false},
+		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMKV, true},
+		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMKV, true},
 		{"Bild-Untertitel", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac,
-			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, false, endungMP4, false},
-		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMP4, false},
+			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, false, endungMKV, true},
+		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMKV, true},
 		// Beim Umwandeln wird das Bild ohnehin neu kodiert, nur beim Umpacken zählt es.
 		{"Umwandeln aus MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, false, endungMP4, false},
 		{"Umpacken MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, true, endungMKV, true},
@@ -354,18 +354,19 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 		t.Errorf("das Bild hat sich beim Umpacken veraendert: %s gegen %s", a, b)
 	}
 
-	// 3. 5.1-AC-3 vorn, Opus dahinter, ein Anhang: MP4 bekommt AAC 5.1 als
-	// erste Spur, die AC-3 1:1, Opus als AAC; der Anhang fällt weg.
+	// 3. 5.1-AC-3 vorn, Opus dahinter, ein Anhang: Opus und Anhang passen
+	// nicht verlustfrei in MP4, also MKV (seit 0.25.0). Vorn kommt AAC 5.1
+	// dazu, AC-3, Opus und Anhang bleiben 1:1.
 	mitAnhang := filepath.Join(ordner, "mit-anhang.mkv")
 	ffmpegLassen("Quelle mit Anhang", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3",
 		"-f", "lavfi", "-i", "sine=duration=3", "-attach", srt, "-metadata:s:t", "mimetype=text/plain",
 		"-map", "0", "-map", "1", "-map", "1", "-c:v", "libx264", "-qp", "0",
 		"-c:a:0", "ac3", "-ac:a:0", "6", "-metadata:s:a:0", "language=de", "-c:a:1", "libopus", mitAnhang)
 	anhangInfo := kopfdaten(mitAnhang)
-	if endung, grund := ergebnisEndung(anhangInfo, e, false); endung != endungMP4 || grund != "" {
-		t.Fatalf("mit Anhang: %q (Grund %q), erwartet MP4", endung, grund)
+	if endung, grund := ergebnisEndung(anhangInfo, e, false); endung != endungMKV || grund != "Ton OPUS, 1 Anhaenge (etwa Schriften)" {
+		t.Fatalf("mit Anhang: %q (Grund %q), erwartet MKV wegen Opus und Anhang", endung, grund)
 	}
-	anhangErgebnis := filepath.Join(ordner, "mit-anhang.mp4")
+	anhangErgebnis := filepath.Join(ordner, "mit-anhang-ergebnis.mkv")
 	eAnhang := einstellungenFuerDatei(e, anhangInfo, hdrAngaben{})
 	if err := Kodieren(ctx, EncodeAuftrag{Quelle: mitAnhang, Ziel: anhangErgebnis, CRF: 40,
 		Tonspuren: anhangInfo.Tonspuren}, eAnhang, anhangInfo.DauerSek, nil); err != nil {
@@ -378,8 +379,11 @@ func TestMP4MitEchtemFFmpeg(t *testing.T) {
 	for _, spur := range kopfdaten(anhangErgebnis).Tonspuren {
 		ton = append(ton, fmt.Sprintf("%s/%d/%s", spur.Codec, spur.Kanaele, spur.Sprache))
 	}
-	if erwartet := []string{"aac/6/ger", "ac3/6/ger", "aac/1/und"}; !slices.Equal(ton, erwartet) {
+	if erwartet := []string{"aac/6/ger", "ac3/6/ger", "opus/1/"}; !slices.Equal(ton, erwartet) {
 		t.Errorf("Tonspuren %v, erwartet %v", ton, erwartet)
+	}
+	if n := kopfdaten(anhangErgebnis).Anhaenge; n != 1 {
+		t.Errorf("der Anhang muss in der MKV bleiben, gefunden: %d", n)
 	}
 	if standard := abfragen(anhangErgebnis, "-select_streams", "a", "-show_entries", "stream_disposition=default"); strings.Fields(standard)[0] != "1" || strings.Count(standard, "1") != 1 {
 		t.Errorf("nur die erste Tonspur (AAC) darf Standard sein: %q", standard)

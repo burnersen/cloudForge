@@ -60,9 +60,6 @@ func TestMp4NameFuer(t *testing.T) {
 	if got := mp4NameFuer("film.av1.mkv", "hevc"); got != "film.h265.mp4" {
 		t.Errorf("falsche Kennung muss dem Inhalt weichen: %s", got)
 	}
-	if !istErgebnisDatei(mp4NameFuer("film.av1.mkv", "av1")) {
-		t.Error("die MP4 eines Ergebnisses muss Ergebnis bleiben, sonst wandelt CloudForge sie erneut um")
-	}
 }
 
 // Die Originale werden gelöscht — nur ein ausdrückliches Ja startet.
@@ -163,13 +160,23 @@ func TestMkvUmpackenMitEchtemFFmpeg(t *testing.T) {
 		t.Errorf("MP4 unbrauchbar: %v, Ton %v", err, info.Tonspuren)
 	}
 
-	opus := erzeugen("opus.mkv", "libopus")
-	if grund, err := mkvUmpacken(ctx, anz, opus, ausgabe, e); grund != "" || err != nil {
-		t.Errorf("Opus muss als AAC in die MP4: Grund %q, Fehler %v", grund, err)
+	// AC-3 passt in MP4, vorn kommt AAC dazu (seit 0.24.0).
+	ac3 := erzeugen("ac3.mkv", "ac3")
+	if grund, err := mkvUmpacken(ctx, anz, ac3, ausgabe, e); grund != "" || err != nil {
+		t.Errorf("AC-3 muss in die MP4: Grund %q, Fehler %v", grund, err)
 	}
-	if info, err := KopfdatenLesen(ffprobe, filepath.Join(ausgabe, "opus.mp4")); err != nil ||
-		len(info.Tonspuren) != 1 || info.Tonspuren[0].Codec != "aac" {
-		t.Errorf("Opus-MP4: %v, Ton %v", err, info.Tonspuren)
+	if info, err := KopfdatenLesen(ffprobe, filepath.Join(ausgabe, "ac3.mp4")); err != nil ||
+		len(info.Tonspuren) != 2 || info.Tonspuren[0].Codec != "aac" || info.Tonspuren[1].Codec != "ac3" {
+		t.Errorf("AC-3-MP4: %v, Ton %v", err, info.Tonspuren)
+	}
+
+	// Opus passt nicht verlustfrei in MP4: Die MKV bleibt (seit 0.25.0).
+	opus := erzeugen("opus.mkv", "libopus")
+	if grund, err := mkvUmpacken(ctx, anz, opus, ausgabe, e); grund == "" || err != nil {
+		t.Errorf("Opus muss als MKV liegen bleiben: Grund %q, Fehler %v", grund, err)
+	}
+	if DateiGroesse(opus) == 0 {
+		t.Error("Opus-Original darf nicht geloescht werden")
 	}
 
 	mpeg2 := erzeugen("mpeg2.mkv", "aac", "mpeg2video")

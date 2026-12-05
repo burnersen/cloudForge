@@ -170,9 +170,6 @@ func TestAV1NachHEVCNamen(t *testing.T) {
 		t.Errorf("die Quelle selbst ist kein Ergebnis: %q", got)
 	}
 	// Ob AV1 drin ist, entscheidet der Inhalt (KandidatPruefen), nicht der Name.
-	if !av1Erlaubt(quelle, e) || av1Erlaubt(quelle, standardWerte()) {
-		t.Error("av1Erlaubt falsch")
-	}
 	gefunden, err := VideoDateienSuchen([]string{quelle}, e)
 	if err != nil || len(gefunden) != 1 {
 		t.Errorf("AV1-Ergebnis muss gefunden werden: %v %v", gefunden, err)

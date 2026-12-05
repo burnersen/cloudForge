@@ -17,6 +17,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -163,6 +164,22 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 		})
 	}
 	info := kandidat.Info
+	// Bild bleibt, und die Datei liegt schon richtig: nichts holen, nichts
+	// rechnen (seit 0.25.0, entscheidung.go).
+	if kandidat.NurUmpacken() && kandidat.LiegtRichtig {
+		return fertig(liegenLassen(info, umpackGrund(kandidat, e)))
+	}
+	if kandidat.ImmerUmwandeln {
+		// Weder Zielformat noch H.264: umwandeln, auch wenn es kaum kleiner
+		// wird. AV1 darf als H.265 höchstens av1nachhevcMaxProzent kosten.
+		e.immerUmwandeln = true
+		if strings.EqualFold(info.VideoCodec, CodecAV1) && e.Codec == CodecHEVC {
+			e.KostenDeckelProzent = e.AV1NachHEVCMaxProzent
+		}
+		if !e.av1NachHEVC {
+			anz.Zeile("  %s.", immerUmwandelnText(info, e))
+		}
+	}
 	if !kandidat.NurUmpacken() {
 		// Bildrate, 10 Bit für HDR, HDR10-Angaben: gilt für Messproben und
 		// den finalen Encode gleichermassen (seit 0.24.0, codec.go).
@@ -232,7 +249,7 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	anz.Schritt(schrittMessen, schritteGesamt, "Qualitaet messen")
 	if kandidat.NurUmpacken() {
 		anz.SchrittFertig("entfaellt")
-		umpacken.grund = string(kandidat.Grund)
+		umpacken.grund = umpackGrund(kandidat, e)
 		return a.umpackenUndAblegen(ctx, umpacken)
 	}
 	autoCQ, err := CRFFinden(ctx, lokaleQuelle, info, arbeitsplatz, e, anz.Messung)
@@ -251,17 +268,17 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	// Stunde gerechnet wird. Am 25.09.2026 lief eine dünne Quelle 20 Minuten,
 	// bis die Anzeige zeigte, dass sie grösser wird. Dann nur umpacken. Knapp
 	// an der Schwelle entscheidet seit 0.13.0 die genauere Grössenprobe.
-	// Bei av1nachhevc gilt keine Mindestersparnis, die Grössenprobe spart
-	// dort nur Zeit ein (gemessen: 1 Minute je Datei).
-	if !e.av1NachHEVC {
+	// Wird immer umgewandelt (AV1, MPEG-2 …), gilt keine Mindestersparnis;
+	// die Grössenprobe spart dort nur Zeit ein (gemessen: 1 Minute je Datei).
+	if !e.immerUmwandeln {
 		erwartet, ok, err := ersparnisVorhersagen(ctx, anz, schrittMessen, schritteGesamt,
 			lokaleQuelle, info, autoCQ, arbeitsplatz, e)
 		if err != nil {
 			return fehler("Groessenprobe", err)
 		}
 		if ok && erwartet < e.MindestErsparnisProzent {
-			umpacken.grund = lohntNichtText(erwartet, e.MindestErsparnisProzent)
-			return a.umpackenUndAblegen(ctx, umpacken)
+			umpacken.grund = "lohnt nicht umzuwandeln: " + lohntNichtText(erwartet, e.MindestErsparnisProzent)
+			return a.bildBehalten(ctx, umpacken)
 		}
 	}
 
@@ -309,11 +326,11 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	// Das steht VOR der Prüfkette: die würde ein grösseres Ergebnis sonst als
 	// Fehler werten, statt es durch das Umpacken zu ersetzen.
 	gespartProzent := ProzentKleiner(info.GroesseBytes, ergebnisBytes)
-	if gespartProzent < e.MindestErsparnisProzent && !e.av1NachHEVC {
+	if gespartProzent < e.MindestErsparnisProzent && !e.immerUmwandeln {
 		os.Remove(lokalesErgebnis)
-		umpacken.grund = fmt.Sprintf("umgewandelt nur %.1f%% kleiner, verlangt sind %.0f%%",
+		umpacken.grund = fmt.Sprintf("lohnt nicht umzuwandeln: umgewandelt nur %.1f%% kleiner, verlangt sind %.0f%%",
 			gespartProzent, e.MindestErsparnisProzent)
-		return a.umpackenUndAblegen(ctx, umpacken)
+		return a.bildBehalten(ctx, umpacken)
 	}
 
 	// 4. Prüfkette. Erst wenn sie vollständig besteht, geht es weiter.
@@ -329,7 +346,7 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	if !pruefung.Bestanden && pruefung.BilderFehlen {
 		os.Remove(lokalesErgebnis)
 		umpacken.grund = "beim Umwandeln wuerden Bilder fehlen (" + pruefung.ErsterFehler() + "), das Bild bleibt deshalb wie im Original"
-		return a.umpackenUndAblegen(ctx, umpacken)
+		return a.bildBehalten(ctx, umpacken)
 	}
 	if !pruefung.Bestanden {
 		return fehler("Pruefung nicht bestanden - "+pruefung.ErsterFehler(), nil)
@@ -398,13 +415,32 @@ func (a *Ablauf) ablegen(ctx context.Context, lokalesErgebnis, zielPfad, quellPf
 	return meldung, neuerOrt, nil
 }
 
+// bildBehalten: Umwandeln lohnt nicht, das Bild bleibt. Liegt die Datei
+// schon im richtigen Behälter, bleibt sie, wo sie ist (seit 0.25.0) — sonst
+// wird umgepackt. Bei Dolby Vision und av1nachhevc lehnt umpackenUndAblegen
+// ab und nennt den Grund.
+func (a *Ablauf) bildBehalten(ctx context.Context, u umpackAuftrag) DateiErgebnis {
+	if !u.info.DolbyVision && !a.Einstellungen.av1NachHEVC && behaelterPasst(u.info, a.Einstellungen) {
+		return DateiErgebnis{Eintrag: liegenLassen(u.info, u.grund), Dauer: time.Since(u.beginn)}
+	}
+	return a.umpackenUndAblegen(ctx, u)
+}
+
+// grossAnfang schreibt den ersten Buchstaben gross ("lohnt nicht" -> "Lohnt nicht").
+func grossAnfang(text string) string {
+	if text == "" {
+		return text
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
+}
+
 // umpackAuftrag beschreibt eine schon geholte Datei, die nur umgepackt wird.
 type umpackAuftrag struct {
 	quellPfad    string // in der Cloud
 	lokaleQuelle string // die geholte Kopie im Arbeitsplatz
 	arbeitsplatz string
 	info         VideoInfo
-	grund        string // warum sich das Umwandeln nicht lohnt
+	grund        string // warum das Bild bleibt ("lohnt nicht umzuwandeln: ...")
 	beginn       time.Time
 }
 
@@ -432,7 +468,7 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 		return fertig(Eintrag{
 			Status:      StatusUebersprungen,
 			QuelleBytes: u.info.GroesseBytes,
-			Meldung:     "lohnt nicht umzuwandeln: " + u.grund + " - und nur umpacken hilft nicht (" + warum + ") - Original bleibt",
+			Meldung:     u.grund + " - und nur umpacken hilft nicht (" + warum + ") - Original bleibt",
 		})
 	}
 
@@ -448,12 +484,12 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 		return fertig(Eintrag{
 			Status:      StatusUebersprungen,
 			QuelleBytes: u.info.GroesseBytes,
-			Meldung: "lohnt nicht umzuwandeln: " + u.grund + " - und verlustfrei umpacken geht nicht: " +
+			Meldung: u.grund + " - und verlustfrei umpacken geht nicht: " +
 				"die Datei beginnt mit verstecktem Vorlauf (ohne Neukodieren geschnitten) - Original bleibt",
 		})
 	}
 	endung := a.endungWaehlen(u.info, true)
-	anz.Zeile("  Lohnt nicht umzuwandeln: %s - wird verlustfrei nach %s umgepackt.", u.grund, containerName(endung))
+	anz.Zeile("  %s - das Bild bleibt, wird verlustfrei nach %s umgepackt.", grossAnfang(u.grund), containerName(endung))
 
 	// Auch hier schon die nächste Datei holen; läuft das schon, bleibt es dabei.
 	a.naechsteVorabHolen(ctx, u.info.GroesseBytes)

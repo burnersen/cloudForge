@@ -8,11 +8,12 @@ package main
 // Nutzerwunsch 12.10.2026). iPhone und andere Apple-Geräte öffnen ohne
 // Zusatz-App nur MP4.
 //
-// MP4 nimmt weniger auf als MKV. Bis 0.23.x wurde eine Datei deshalb
-// trotzdem MKV, wenn Ton oder Untertitel nicht hineinpassten. Seit 0.24.0
-// (Nutzerwunsch 04.12.2026) wird solcher Ton AAC, und Bild-Untertitel und
-// Anhänge fallen weg, mit dem Grund im Protokoll. MKV gibt es nur noch, wenn
-// beim Umpacken das Bild selbst nicht in MP4 passt.
+// MP4 nimmt weniger auf als MKV. Passt etwas nicht hinein (Ton wie DTS oder
+// TrueHD, Bild-Untertitel, Anhänge wie Schriften), wird die Datei MKV, mit
+// dem Grund im Protokoll — es geht nie etwas verloren (seit 0.25.0,
+// Nutzerentscheidung 05.12.2026; 0.24.0 hatte solchen Ton zu AAC gemacht und
+// Bild-Untertitel weggelassen). Eine AAC-Spur kommt in beiden Behältern vorn
+// dazu (ton.go).
 
 import (
 	"bufio"
@@ -58,7 +59,7 @@ var mp4Untertitel = map[string]bool{
 }
 
 // mp4Bild: Bildformate, die beim Umpacken (Bild bleibt, wie es ist) in MP4
-// auf dem iPhone spielen. Beim Umwandeln ist das Bild ohnehin AV1.
+// auf dem iPhone spielen. Beim Umwandeln ist das Bild ohnehin H.265 oder AV1.
 var mp4Bild = map[string]bool{"h264": true, "hevc": true, "av1": true}
 
 // hevcAppleKennung: Ohne diese Kennung schreibt ffmpeg H.265 als "hev1" in
@@ -78,15 +79,30 @@ func ergebnisEndung(info VideoInfo, e Einstellungen, umpacken bool) (endung, mkv
 	return endungMP4, ""
 }
 
-// mp4Hindernis nennt, was nicht in eine MP4 passt, oder "". Seit 0.24.0
-// bleibt nur noch das Bild beim Umpacken: Ton, der nicht hineinpasst, wird
-// AAC (ton.go), Bild-Untertitel und Anhänge fallen weg (untertitelPlan) —
-// Nutzerwunsch 04.12.2026, statt die ganze Datei als MKV abzulegen.
+// mp4Hindernis nennt, was nicht verlustfrei in eine MP4 passt, oder "".
 func mp4Hindernis(info VideoInfo, umpacken bool) string {
+	var gruende []string
 	if umpacken && !mp4Bild[info.VideoCodec] {
-		return fmt.Sprintf("Bildformat %s", info.VideoCodec)
+		gruende = append(gruende, "Bildformat "+info.VideoCodec)
 	}
-	return ""
+	gesehen := map[string]bool{}
+	for _, t := range info.Tonspuren {
+		codec := strings.ToLower(t.Codec)
+		if !mp4Ton[codec] && !gesehen[codec] {
+			gesehen[codec] = true
+			gruende = append(gruende, "Ton "+strings.ToUpper(codec))
+		}
+	}
+	for _, codec := range info.UntertitelCodecs {
+		if !mp4Untertitel[codec] && !gesehen[codec] {
+			gesehen[codec] = true
+			gruende = append(gruende, "Bild-Untertitel ("+codec+")")
+		}
+	}
+	if info.Anhaenge > 0 {
+		gruende = append(gruende, fmt.Sprintf("%d Anhaenge (etwa Schriften)", info.Anhaenge))
+	}
+	return strings.Join(gruende, ", ")
 }
 
 // istMP4 sagt, ob ein Pfad auf eine MP4 zeigt. Die Endung des Ziels ist die
