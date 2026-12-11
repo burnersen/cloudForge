@@ -312,16 +312,17 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	anz.Schritt(schrittWandeln, schritteGesamt, "Umwandeln")
 	lokalesErgebnis := filepath.Join(arbeitsplatz, "ergebnis"+endung)
 	auftrag := EncodeAuftrag{
-		Quelle:             lokaleQuelle,
-		Ziel:               lokalesErgebnis,
-		CRF:                autoCQ.CRF,
-		UntertitelCodecs:   info.UntertitelCodecs,
-		UntertitelSprachen: info.UntertitelSprachen,
-		Tonspuren:          info.Tonspuren,
-		QuellBildCodec:     info.VideoCodec,
-		Verkleinern:        verkleinernFilter(info, e),
-		Farbangaben:        farbArgumente(info),
-		MitFilmKorn:        true, // nur hier, nie in den Proben (filmKorn=0 = aus)
+		Quelle:              lokaleQuelle,
+		Ziel:                lokalesErgebnis,
+		CRF:                 autoCQ.CRF,
+		UntertitelCodecs:    info.UntertitelCodecs,
+		UntertitelSprachen:  info.UntertitelSprachen,
+		UntertitelErzwungen: info.UntertitelErzwungen,
+		Tonspuren:           info.Tonspuren,
+		QuellBildCodec:      info.VideoCodec,
+		Verkleinern:         verkleinernFilter(info, e),
+		Farbangaben:         farbArgumente(info),
+		MitFilmKorn:         true, // nur hier, nie in den Proben (filmKorn=0 = aus)
 	}
 	if err := Kodieren(encodeCtx, auftrag, e, info.DauerSek, anz.Stand); err != nil {
 		return fehler("Umwandeln fehlgeschlagen", err)
@@ -370,7 +371,7 @@ func (a *Ablauf) EineDatei(ctx context.Context, quellPfad string) DateiErgebnis 
 	anz.SchrittFertig("alles in Ordnung")
 
 	// 5. Ablegen, danach erst das Original.
-	meldung, originalPfad, err := a.ablegen(ctx, lokalesErgebnis, zielPfad, quellPfad, ergebnisBytes)
+	meldung, originalPfad, err := a.ablegen(ctx, lokalesErgebnis, zielPfad, quellPfad, ergebnisBytes, lokaleQuelle, info, arbeitsplatz)
 	if err != nil {
 		return fehler("Ablegen fehlgeschlagen", err)
 	}
@@ -400,7 +401,7 @@ func (a *Ablauf) endungWaehlen(info VideoInfo, umpacken bool) string {
 	}
 	// Was mit Ton und Untertiteln geschieht, wo es vom Kopieren abweicht
 	// (seit 0.24.0, ton.go) — Fenster und Protokoll.
-	for _, hinweis := range spurenHinweise(info, endung == endungMP4) {
+	for _, hinweis := range spurenHinweise(info, endung == endungMP4, a.Einstellungen.TonSprache) {
 		a.Anzeige.Zeile("  %s.", hinweis)
 	}
 	return endung
@@ -409,10 +410,21 @@ func (a *Ablauf) endungWaehlen(info VideoInfo, umpacken bool) string {
 // ablegen bringt ein fertiges Ergebnis in den output-Ordner — unter
 // Tarnnamen, erst am Ende umbenannt — und räumt danach das Original weg.
 // Scheitert nur das Wegräumen, ist die Datei trotzdem fertig: das Ergebnis
-// liegt dann schon sicher am Ziel, meldung sagt es.
-func (a *Ablauf) ablegen(ctx context.Context, lokalesErgebnis, zielPfad, quellPfad string, ergebnisBytes int64) (meldung, originalPfad string, err error) {
+// liegt dann schon sicher am Ziel, meldung sagt es. Bei einer MP4 kommen
+// Bild-Untertitel der Quelle vorher als Dateien daneben (beilagen.go).
+func (a *Ablauf) ablegen(ctx context.Context, lokalesErgebnis, zielPfad, quellPfad string, ergebnisBytes int64,
+	lokaleQuelle string, info VideoInfo, arbeitsplatz string) (meldung, originalPfad string, err error) {
 	anz := a.Anzeige
 	anz.Schritt(schrittAblegen, schritteGesamt, "Ergebnis ablegen")
+	if istMP4(zielPfad) {
+		beilagen, err := beilagenSchreiben(ctx, lokaleQuelle, arbeitsplatz, beilagenPlan(info), a.Einstellungen)
+		if err == nil {
+			err = beilagenAblegen(ctx, beilagen, zielPfad)
+		}
+		if err != nil {
+			return "", "", err
+		}
+	}
 	if err := Kopieren(ctx, lokalesErgebnis, zielPfad, anz.Stand); err != nil {
 		return "", "", err
 	}
@@ -515,7 +527,8 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 	lokalesErgebnis := filepath.Join(u.arbeitsplatz, "umgepackt"+endung)
 	auftrag := EncodeAuftrag{Quelle: u.lokaleQuelle, Ziel: lokalesErgebnis,
 		UntertitelCodecs: u.info.UntertitelCodecs, UntertitelSprachen: u.info.UntertitelSprachen,
-		Tonspuren: u.info.Tonspuren, QuellBildCodec: u.info.VideoCodec, Umpacken: true}
+		UntertitelErzwungen: u.info.UntertitelErzwungen,
+		Tonspuren:           u.info.Tonspuren, QuellBildCodec: u.info.VideoCodec, Umpacken: true}
 	if err := Kodieren(ctx, auftrag, e, u.info.DauerSek, anz.Stand); err != nil {
 		return fehler("Umpacken fehlgeschlagen", err)
 	}
@@ -535,7 +548,7 @@ func (a *Ablauf) umpackenUndAblegen(ctx context.Context, u umpackAuftrag) DateiE
 
 	// 5. Ablegen, danach erst das Original.
 	zielPfad := UmpackPfadFuer(u.quellPfad, u.info.VideoCodec, endung, e)
-	meldung, originalPfad, err := a.ablegen(ctx, lokalesErgebnis, zielPfad, u.quellPfad, ergebnisBytes)
+	meldung, originalPfad, err := a.ablegen(ctx, lokalesErgebnis, zielPfad, u.quellPfad, ergebnisBytes, u.lokaleQuelle, u.info, u.arbeitsplatz)
 	if err != nil {
 		return fehler("Ablegen fehlgeschlagen", err)
 	}

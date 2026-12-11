@@ -62,6 +62,10 @@ type Einstellungen struct {
 	// container.go)
 	Container string
 
+	// TonSprache: aus der ersten Tonspur in dieser Sprache entstehen die
+	// AAC-Spuren vorn (seit 0.27.0, ton.go); fehlt sie, aus der ersten Spur.
+	TonSprache string
+
 	// Bildformat des Ergebnisses: CodecHEVC oder CodecAV1 (seit 0.24.0,
 	// codec.go). Die HEVC-Werte stehen getrennt in der INI; Auto-CQ rechnet
 	// aber nur mit AnkerNiedrig bis CRFMax — codecWerteAnwenden setzt dort
@@ -210,6 +214,8 @@ func standardWerte() Einstellungen {
 		// andere Dateien. MP4 schaltet der Nutzer selbst ein.
 		Container: ContainerMP4, // seit 0.23.1 (Nutzerwunsch 04.12.2026), vorher mkv
 
+		TonSprache: "ger", // seit 0.27.0 (Nutzerwunsch 11.12.2026)
+
 		// HEVC ab Werk (seit 0.24.0, Nutzerwunsch 04.12.2026): Das Apple TV 4K
 		// spielt kein AV1, per AirPlay kam nur Ton. Preset und Anker gemessen
 		// 04.12.2026 auf 4 Kernen (codec.go, hevcPresetText).
@@ -294,7 +300,10 @@ func iniAufbau() []iniZeile {
 		{"originalBehandlung", func(e Einstellungen) string { return e.OriginalBehandlung },
 			"verschieben = in den originals-Ordner (sicher, spart aber keinen Cloud-Platz)\n# loeschen    = in den Papierkorb der Cloud (spart sofort Platz)\n# behalten    = Original bleibt unberuehrt liegen"},
 		{"container", func(e Einstellungen) string { return e.Container },
-			"Behaelter (Container) des Ergebnisses: mkv oder mp4. mp4 spielt auf dem\n# iPhone, Apple TV, per AirPlay und im Browser; H.265 bekommt dort die\n# Apple-Kennung hvc1.\n# Ton (seit 0.24.0): die erste Spur ist immer AAC (spielt in jedem\n# Browser), danach folgen die Originalspuren.\n# Was MP4 nicht verlustfrei aufnimmt (Ton wie DTS, TrueHD, Opus, FLAC,\n# Bild-Untertitel von Blu-ray und DVD, Anhaenge wie Schriften), bleibt MKV -\n# es geht nie etwas verloren (seit 0.25.0), das Protokoll nennt den Grund.\n# Text-Untertitel kommen ins MP4-Textformat: Text und Zeiten bleiben,\n# Gestaltung faellt weg.\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\",\n# cloudforge -ausgabe oder cloudforge -container mkv|mp4|umschalten.\n# Ab Werk mp4 (seit 0.23.1, vorher mkv)."},
+			"Behaelter (Container) des Ergebnisses: mkv oder mp4. mp4 spielt auf dem\n# iPhone, Apple TV, per AirPlay und im Browser; H.265 bekommt dort die\n# Apple-Kennung hvc1.\n# Ton (seit 0.27.0): 1. AAC Stereo (Standardspur), 2. AAC 5.1 bei\n# Surround, danach die Originalspuren (siehe tonSprache).\n# Seit 0.27.0 wird alles MP4: Ton, den MP4 nicht aufnimmt (DTS, TrueHD,\n# Opus, FLAC), ist dort nur als AAC da; Bild-Untertitel von Blu-ray und DVD\n# kommen als Datei daneben (Film.ger.sup, Infuse und VLC laden sie);\n# Schriften entfallen. Das Protokoll nennt es jeweils.\n# Text-Untertitel kommen ins MP4-Textformat: Text und Zeiten bleiben,\n# Gestaltung faellt weg. Untertitel schalten sich nie von selbst ein,\n# ausser erzwungene (nur fremdsprachige Stellen).\n# Was nur umgepackt wird, wird MP4, wenn sein Bild H.264, H.265 oder AV1 ist.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\",\n# cloudforge -ausgabe oder cloudforge -container mkv|mp4|umschalten.\n# Ab Werk mp4 (seit 0.23.1, vorher mkv)."},
+
+		{"tonSprache", func(e Einstellungen) string { return e.TonSprache },
+			"Sprache der Standard-Tonspur (AAC Stereo) und der AAC-5.1-Spur, als\n# Sprachcode: ger, eng, fre ... Sie entstehen aus der ersten Tonspur in\n# dieser Sprache; gibt es keine, aus der ersten Tonspur der Datei.\n# Leer = immer die erste Tonspur. Ab Werk ger (seit 0.27.0)."},
 
 		{"codec", func(e Einstellungen) string { return e.Codec },
 			"Bildformat des Ergebnisses: hevc (H.265, ab Werk seit 0.24.0) oder av1.\n# hevc spielt ueberall auf Apple-Geraeten, auch auf dem Apple TV 4K und per\n# AirPlay; av1 wird bei gleicher Qualitaet etwas kleiner und ist auf der CPU\n# schneller, spielt aber auf aelteren Geraeten nicht.\n# Festlegen auch mit dem Symbol \"CloudForge: Ausgabe festlegen\" oder\n# cloudforge -ausgabe (fragt Bildformat und Behaelter ab)."},
@@ -518,6 +527,8 @@ func wertUebernehmen(e *Einstellungen, schluessel, wert string) error {
 		return behandlungLesen(e, wert)
 	case "container":
 		return containerLesen(e, wert)
+	case "tonSprache":
+		e.TonSprache = strings.ToLower(strings.TrimSpace(wert))
 	case "codec":
 		return codecLesen(e, wert)
 	case "hevcPreset":

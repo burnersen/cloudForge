@@ -16,7 +16,7 @@ package main
 //	alles andere (AV1, MPEG-2 …)   immer umwandeln, auch ohne Ersparnis
 //
 // Mit codec=av1 gilt dasselbe mit AV1 als Ziel. MP4 wird es nur, wenn dabei
-// nichts verloren geht (container.go, mp4Hindernis) — sonst MKV.
+// das Bild dort spielt (container.go, mp4Hindernis) — sonst MKV.
 //
 // Wechsel (seit 0.26.0, Nutzerwunsch 05.12.2026): Ist die Quelle das andere
 // moderne Format (AV1 bei codec=hevc, H.265 bei codec=av1), wird sie IMMER
@@ -99,7 +99,8 @@ func istH264(codec string) bool {
 
 // behaelterPasst sagt, ob eine Datei, deren Bild bleibt, schon richtig
 // liegt: im Behälter, den CloudForge für sie wählen würde, H.265 in MP4 mit
-// der Apple-Kennung hvc1, und vorn eine AAC-Spur (oder gar kein Ton).
+// der Apple-Kennung hvc1, und vorn AAC Stereo aus der richtigen Sprache
+// (oder gar kein Ton). Seit 0.27.0 gilt AAC 5.1 vorn nicht mehr.
 // Sonst wird umgepackt — das dauert Minuten, nicht Stunden.
 func behaelterPasst(info VideoInfo, e Einstellungen) bool {
 	endung, _ := ergebnisEndung(info, e, true)
@@ -110,7 +111,8 @@ func behaelterPasst(info VideoInfo, e Einstellungen) bool {
 		!strings.EqualFold(info.VideoKennung, hevcAppleKennung) {
 		return false
 	}
-	return len(info.Tonspuren) == 0 || istBrauchbaresAAC(info.Tonspuren[0])
+	return len(info.Tonspuren) == 0 ||
+		(istStereoAAC(info.Tonspuren[0]) && tonQuelle(info.Tonspuren, e.TonSprache) == 0)
 }
 
 // traegtKennung sagt, ob der Name vor der Endung auf kennung (".h264")

@@ -98,9 +98,10 @@ type EncodeAuftrag struct {
 	// Spur 1:1 kopiert und welche übertragen wird. UntertitelSprachen und
 	// Tonspuren ebenso aus VideoInfo (ton.go). Fehlen die Tonspuren, wird der
 	// Ton wie bis 0.23.x 1:1 kopiert.
-	UntertitelCodecs   []string
-	UntertitelSprachen []string
-	Tonspuren          []Tonspur
+	UntertitelCodecs    []string
+	UntertitelSprachen  []string
+	UntertitelErzwungen []bool
+	Tonspuren           []Tonspur
 
 	// QuellBildCodec ist das Format der Filmspur der Quelle (aus VideoInfo).
 	// Gebraucht wird es nur beim Umpacken nach MP4: H.265 bekommt dann die
@@ -202,13 +203,13 @@ func EncodeArgumente(auftrag EncodeAuftrag, e Einstellungen) []string {
 	// MP4 kann keine aufnehmen; dorthin kommen nur Dateien ohne (mp4Hindernis).
 	mp4 := istMP4(auftrag.Ziel)
 	args = append(args, "-map", alleFilmspuren)
-	// Ton (seit 0.24.0, ton.go): erste Spur AAC, danach die Originale.
+	// Ton (seit 0.27.0, ton.go): AAC Stereo, AAC 5.1, danach die Originale.
 	if auftrag.Tonspuren == nil {
 		args = append(args, "-map", "0:a?", "-c:a", "copy")
 	} else {
-		args = append(args, tonArgumente(tonPlan(auftrag.Tonspuren, mp4))...)
+		args = append(args, tonArgumente(tonPlan(auftrag.Tonspuren, mp4, e.TonSprache))...)
 	}
-	args = append(args, untertitelArgumente(untertitelPlan(auftrag.UntertitelCodecs, auftrag.UntertitelSprachen, mp4))...)
+	args = append(args, untertitelArgumente(untertitelPlan(auftrag.UntertitelCodecs, auftrag.UntertitelSprachen, auftrag.UntertitelErzwungen, mp4))...)
 	if !mp4 {
 		args = append(args, "-map", "0:t?")
 	}

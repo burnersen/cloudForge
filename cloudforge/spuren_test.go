@@ -16,23 +16,26 @@ import (
 // als mov_text; Bild-Untertitel fallen weg (seit 0.24.0). Jede Spur bekommt
 // ihre eigene Angabe und einen dreistelligen Sprachcode.
 func TestUntertitelArgumente(t *testing.T) {
-	if got := untertitelArgumente(untertitelPlan(nil, nil, false)); len(got) != 0 {
+	if got := untertitelArgumente(untertitelPlan(nil, nil, nil, false)); len(got) != 0 {
 		t.Errorf("ohne Untertitel: %v", got)
 	}
 
 	codecs := []string{"subrip", "mov_text", "ass", "hdmv_pgs_subtitle"}
 	sprachen := []string{"de", "eng", "", "ger"}
-	got := untertitelArgumente(untertitelPlan(codecs, sprachen, false))
+	got := untertitelArgumente(untertitelPlan(codecs, sprachen, nil, false))
 	erwartet := []string{"-map", "0:s:0", "-map", "0:s:1", "-map", "0:s:2", "-map", "0:s:3",
-		"-c:s:0", "copy", "-metadata:s:s:0", "language=ger",
-		"-c:s:1", "srt", "-metadata:s:s:1", "language=eng",
-		"-c:s:2", "copy",
-		"-c:s:3", "copy", "-metadata:s:s:3", "language=ger"}
+		"-c:s:0", "copy", "-metadata:s:s:0", "language=ger", "-disposition:s:0", "0",
+		"-c:s:1", "srt", "-metadata:s:s:1", "language=eng", "-disposition:s:1", "0",
+		"-c:s:2", "copy", "-disposition:s:2", "0",
+		"-c:s:3", "copy", "-metadata:s:s:3", "language=ger", "-disposition:s:3", "0"}
 	if !slices.Equal(got, erwartet) {
 		t.Errorf("MKV: bekommen %v, erwartet %v", got, erwartet)
 	}
 
-	got = untertitelArgumente(untertitelPlan(codecs, sprachen, true))
+	got = untertitelArgumente(untertitelPlan(codecs, sprachen, []bool{false, true}, true))
+	if wertNach(got, "-disposition:s:1") != "forced" {
+		t.Errorf("erzwungene Spur muss forced bleiben: %v", got)
+	}
 	befehl := strings.Join(got, " ")
 	if strings.Contains(befehl, "0:s:3") || wertNach(got, "-c:s:0") != "mov_text" || wertNach(got, "-c:s:2") != "mov_text" {
 		t.Errorf("MP4: Bild-Untertitel muessen wegfallen, Text wird mov_text: %v", got)

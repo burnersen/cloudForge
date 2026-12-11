@@ -160,23 +160,24 @@ func kettePruefen(ctx context.Context, quelle VideoInfo, lokaleQuelle, ergebnisP
 	pruefe("Spieldauer stimmt", true,
 		fmt.Sprintf("%.1f s Unterschied, erlaubt %.1f s", dauerDiff, erlaubt))
 
-	// Tonspuren (seit 0.24.0): so viele, wie tonPlan vorsieht — meist eine
-	// mehr als die Quelle (AAC vorn) —, und die erste ist AAC.
-	sollTon := len(tonPlan(quelle.Tonspuren, mp4))
+	// Tonspuren (seit 0.24.0): so viele, wie tonPlan vorsieht, und die erste
+	// ist AAC mit höchstens zwei Kanälen (seit 0.27.0).
+	sollTon := len(tonPlan(quelle.Tonspuren, mp4, e.TonSprache))
 	if len(neu.Tonspuren) != sollTon {
 		pruefe("Tonspuren vollstaendig", false,
 			fmt.Sprintf("Quelle hat %d, erwartet %d, Ergebnis %d", len(quelle.Tonspuren), sollTon, len(neu.Tonspuren)))
 		return ergebnis
 	}
-	if sollTon > 0 && neu.Tonspuren[0].Codec != "aac" {
-		pruefe("Tonspuren vollstaendig", false, "erste Tonspur ist "+neu.Tonspuren[0].Codec+" statt AAC")
+	if sollTon > 0 && !istStereoAAC(neu.Tonspuren[0]) {
+		pruefe("Tonspuren vollstaendig", false, fmt.Sprintf("erste Tonspur ist %s mit %d Kanaelen statt AAC Stereo",
+			neu.Tonspuren[0].Codec, neu.Tonspuren[0].Kanaele))
 		return ergebnis
 	}
-	pruefe("Tonspuren vollstaendig", true, fmt.Sprintf("%d Spuren, erste AAC", len(neu.Tonspuren)))
+	pruefe("Tonspuren vollstaendig", true, fmt.Sprintf("%d Spuren, erste AAC Stereo", len(neu.Tonspuren)))
 
 	// Nur die Anzahl zählt: eine MP4-Textspur kommt absichtlich als SRT an.
-	// In MP4 fallen Bild-Untertitel weg (untertitelPlan).
-	sollUntertitel := len(untertitelPlan(quelle.UntertitelCodecs, quelle.UntertitelSprachen, mp4))
+	// In MP4 kommen Bild-Untertitel als Datei daneben (beilagen.go).
+	sollUntertitel := len(untertitelPlan(quelle.UntertitelCodecs, quelle.UntertitelSprachen, quelle.UntertitelErzwungen, mp4))
 	if len(neu.UntertitelCodecs) != sollUntertitel {
 		pruefe("Untertitel vollstaendig", false,
 			fmt.Sprintf("Quelle hat %d, erwartet %d, Ergebnis %d", len(quelle.UntertitelCodecs), sollUntertitel, len(neu.UntertitelCodecs)))

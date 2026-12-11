@@ -101,7 +101,8 @@ WAS MIT EINER DATEI PASSIERT (seit 0.25.0)
     H.265 in MP4          fertig, bleibt liegen, nichts passiert
     H.265 sonst           wird nur umgepackt (Bild bleibt genau gleich):
                           MKV wird MP4, die Apple-Kennung hvc1 wird
-                          gesetzt, vorn kommt eine AAC-Tonspur dazu
+                          gesetzt, vorn kommen AAC Stereo (und bei
+                          Surround AAC 5.1) dazu
     H.264                 CloudForge misst (ein paar Minuten), ob sich das
                           Umwandeln lohnt. Wenn ja: H.265. Wenn nein: Das
                           Bild bleibt H.264, eine MKV wird nach MP4
@@ -132,8 +133,7 @@ WAS MIT EINER DATEI PASSIERT (seit 0.25.0)
       wandert nach output/originals.
   H.264 aus Halbbildern oder unter 30 Sekunden wird weiter nur umgepackt,
   ebenso MPEG-2 und Co. aus Halbbildern.
-  MP4 wird es nur, wenn dabei nichts verloren geht (siehe "MKV oder MP4").
-  Sonst bleibt es MKV, auch dann mit einer AAC-Tonspur vorn.
+  Seit 0.27.0 wird alles MP4 (siehe "MKV oder MP4").
 
 Ein umgepacktes Ergebnis heißt nach seinem Bildformat, zum Beispiel
 Daten/output/Film.h264.mp4, und das Original wandert wie sonst nach
@@ -191,17 +191,29 @@ MKV ODER MP4 (seit 0.21.0)
   MKV), denn iPhone, iPad und Mac öffnen ohne Zusatz-App nur MP4. Festlegen
   mit dem Symbol "CloudForge: Ausgabe festlegen" (siehe oben). Das Bild ist
   in beiden dasselbe.
-  Ton (seit 0.24.0): Die erste Tonspur ist immer AAC, das spielt jedes
-  Gerät und jeder Browser. Fehlt sie, macht CloudForge sie aus der ersten
-  Tonspur (das dauert nur Sekunden bis wenige Minuten). Dahinter folgen
-  alle Originalspuren unverändert.
-  MP4 nimmt weniger auf als MKV: DTS-, TrueHD-, Opus- und FLAC-Ton,
-  Bild-Untertitel (Blu-ray, DVD) und Anhänge wie Schriften passen nicht
-  hinein. Hat eine Datei so etwas, wird sie MKV - es geht nie etwas
-  verloren (seit 0.25.0). Der Grund steht im Fenster und im Protokoll
-  ("Wird MKV statt MP4 - Grund: ..."). Text-Untertitel kommen ins
-  MP4-Textformat mit Sprachangabe: Text und Zeiten bleiben, Gestaltung wie
-  Schrift und Farbe fällt weg.
+  Ton (seit 0.27.0), in dieser Reihenfolge:
+    1. AAC Stereo, die Standardspur. Sie spielt auf jedem Gerät und in
+       jedem Browser. Aus Surround wird sie so gemischt, dass die Sprache
+       gut verständlich bleibt. Mono bleibt Mono.
+    2. AAC 5.1 (448 kbit/s), wenn die Quelle Surround hat.
+    3. Alle Originalspuren unverändert.
+  Beide AAC-Spuren entstehen aus der deutschen Tonspur (Einstellung
+  tonSprache=ger); gibt es keine, aus der ersten. So kann jeder seine
+  Lieblingsspur wählen, gespielt wird ohne Zutun immer die Stereospur.
+  MP4 nimmt weniger auf als MKV. Seit 0.27.0 wird trotzdem alles MP4:
+    - DTS-, TrueHD-, Opus- und FLAC-Ton ist in der MP4 nur als AAC da
+      (hörbar kein Unterschied, aber nicht mehr verlustfrei; das Original
+      liegt mit originalBehandlung=verschieben weiter in "originals").
+    - Bild-Untertitel (Blu-ray, DVD) kommen unverändert als Datei neben
+      die MP4: Film.h265.ger.sup, erzwungene als Film.h265.ger.forced.sup
+      (DVD: .mks). Infuse und VLC laden sie von selbst.
+    - Anhänge wie Schriften entfallen, MP4-Untertitel haben keine eigene
+      Schrift.
+  Was genau passiert, steht im Fenster und im Protokoll. Text-Untertitel
+  kommen ins MP4-Textformat mit Sprachangabe: Text und Zeiten bleiben,
+  Gestaltung wie Schrift und Farbe fällt weg. Untertitel schalten sich nie
+  von selbst ein, außer "erzwungene" (nur für fremdsprachige Stellen).
+  Wer alles unverändert behalten will, stellt container=mkv ein.
   Schon fertige Ergebnisse bleiben, wie sie sind - umgeschaltet wird nur
   für die Dateien, die danach drankommen.
 
@@ -214,14 +226,15 @@ FERTIGE MKV NACHTRÄGLICH ZU MP4 MACHEN: mkv2mp4 (seit 0.22.0)
   mkv2mp4 zeigt zuerst, welche MKV es gefunden hat, und fragt nach. Erst
   mit  j  und der Eingabetaste geht es los. Dann wird jede MKV verlustfrei
   nach MP4 umgepackt (das Bild bleibt genau gleich, nichts wird neu
-  berechnet; fehlt vorn eine AAC-Tonspur, kommt eine dazu - meist nur
+  berechnet; vorn kommen AAC Stereo und bei Surround AAC 5.1 dazu - meist nur
   Sekunden bis wenige Minuten je Film) und in den Unterordner "output"
   gelegt:  Film.av1.mkv  wird  output/Film.av1.mp4.
   Startest du es im Ordner "output", entsteht also output/output.
   Das ORIGINAL WIRD DANACH GELÖSCHT (in der pCloud: in den Papierkorb) -
   aber erst, wenn die MP4 geprüft und vollständig am Ziel liegt.
   Was MP4 nicht verlustfrei aufnimmt (ein Bildformat wie MPEG-2, DTS-Ton,
-  Bild-Untertitel, Schriften), bleibt als MKV liegen; mkv2mp4 sagt, warum. Unterordner fasst es nicht an.
+  Bild-Untertitel, Schriften), bleibt als MKV liegen, weil mkv2mp4 das
+  Original löscht; mkv2mp4 sagt, warum. Unterordner fasst es nicht an.
   mkv2mp4 läuft auch, während CloudForge gerade umwandelt.
   Abbrechen: Strg+C - die angefangene Datei bleibt unangetastet.
 
@@ -469,8 +482,14 @@ anderen Texteditor). Jede Einstellung ist darin erklärt. Die wichtigsten:
         mkv oder mp4 (seit 0.21.0): in welcher "Hülle" das Ergebnis
         gespeichert wird. mp4 spielt auf iPhone und Mac ohne Zusatz-App.
         Festlegen ebenfalls mit dem Symbol "CloudForge: Ausgabe
-        festlegen". Würde MP4 etwas verlieren (DTS-Ton, Bild-Untertitel,
-        Schriften), wird die Datei MKV (siehe Teil 1, "MKV oder MP4").
+        festlegen". DTS-Ton wird dort AAC, Bild-Untertitel kommen als
+        Datei daneben (siehe Teil 1, "MKV oder MP4").
+
+    tonSprache=ger
+        Aus der ersten Tonspur in dieser Sprache entstehen die AAC-Spuren
+        vorn (Stereo als Standard, 5.1 bei Surround), seit 0.27.0. Gibt
+        es keine, nimmt CloudForge die erste Tonspur. Leer lassen = immer
+        die erste. Andere Sprachen: eng, fre, spa, ita ...
 
     hevcPreset=superfast
         Wie gründlich x265 rechnet (nur bei codec=hevc). Gemessen auf 4
@@ -700,12 +719,13 @@ die vorherige Fassung danach als  cloudforge.ini.bak  daneben - dort stehen
 auch eigene Kommentare und unbekannte Zeilen, die in der aufgeräumten Datei
 fehlen. Eine vertippte Einstellung nennt CloudForge dabei beim Start.
 
-Ton: vorn eine AAC-Spur (seit 0.24.0), dahinter die Originalspuren.
+Ton: vorn AAC Stereo, bei Surround AAC 5.1 (seit 0.27.0), dahinter die
+Originalspuren.
 Untertitel, Kapitel und Anhänge (etwa Schriften) übernimmt CloudForge in MKV
 1:1. Nur Untertitel im MP4-Textformat kann MKV nicht aufnehmen - sie kommen
 als SRT an (gleicher Text, gleiche Zeiten). Ein eingebettetes Vorschaubild
 entfällt. Mit container=mp4 gilt das Umgekehrte: Text-Untertitel kommen ins
-MP4-Textformat; hat die Datei Bild-Untertitel oder Anhänge, wird sie MKV.
+MP4-Textformat, Bild-Untertitel als Datei daneben, Anhänge entfallen.
 
 
 ===============================================================================

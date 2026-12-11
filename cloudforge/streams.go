@@ -69,6 +69,9 @@ type VideoInfo struct {
 	// UntertitelSprachen: die Sprache je Untertitelspur (wie in der Datei,
 	// leer wenn keine), gleiche Reihenfolge wie UntertitelCodecs.
 	UntertitelSprachen []string
+	// UntertitelErzwungen: je Untertitelspur, ob sie als "erzwungen"
+	// markiert ist (nur fremdsprachige Stellen), seit 0.27.0.
+	UntertitelErzwungen []bool
 
 	// VideoKennung ist die Kennung der Filmspur im Behälter (codec_tag_string),
 	// etwa "hvc1" oder "hev1" bei H.265 in MP4. Geprüft wird sie nach dem
@@ -132,6 +135,7 @@ type probeStream struct {
 	FieldOrder   string             `json:"field_order"`
 	SideDataList []probeSeitendaten `json:"side_data_list"`
 	Tags         map[string]string  `json:"tags"`
+	Disposition  map[string]int     `json:"disposition"`
 }
 
 // probeSeitendaten ist ein Eintrag aus side_data_list einer Spur. Gebraucht
@@ -270,6 +274,7 @@ func ausProbe(dateiPfad string, roh probeAusgabe) (VideoInfo, error) {
 		case "subtitle":
 			info.UntertitelCodecs = append(info.UntertitelCodecs, s.CodecName)
 			info.UntertitelSprachen = append(info.UntertitelSprachen, s.Tags["language"])
+			info.UntertitelErzwungen = append(info.UntertitelErzwungen, s.Disposition["forced"] == 1)
 
 		case "attachment":
 			info.Anhaenge++

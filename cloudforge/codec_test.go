@@ -5,6 +5,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,44 +13,52 @@ import (
 	"testing"
 )
 
-// Erste Spur immer AAC, danach die Originale; was MP4 nicht aufnimmt, wird
-// AAC, die erste Spur aber nicht doppelt (seit 0.24.0).
+// Seit 0.27.0: AAC Stereo vorn (Standard), AAC 5.1 bei Surround, danach die
+// Originale; aus der Spur in tonSprache, sonst aus der ersten. Was MP4 nicht
+// aufnimmt, wird AAC, die Quellspur aber nicht doppelt.
 func TestTonPlan(t *testing.T) {
 	kurz := func(plan []tonSpurPlan) string {
 		var teile []string
 		for _, p := range plan {
 			was := "copy"
 			if p.aac {
-				was = "aac"
+				was = fmt.Sprintf("aac%dk", p.kanaele)
 			}
 			teile = append(teile, was+string(rune('0'+p.quelle)))
 		}
 		return strings.Join(teile, " ")
 	}
 	faelle := []struct {
-		name   string
-		spuren []Tonspur
-		mp4    bool
-		plan   string
+		name    string
+		spuren  []Tonspur
+		mp4     bool
+		sprache string
+		plan    string
 	}{
-		{"ohne Ton", nil, true, ""},
-		{"AAC vorn bleibt", []Tonspur{{Codec: "aac", Kanaele: 2}, {Codec: "ac3", Kanaele: 6}}, true, "copy0 copy1"},
-		{"AC-3 vorn bekommt AAC davor", []Tonspur{{Codec: "ac3", Kanaele: 6}}, true, "aac0 copy0"},
-		{"DTS vorn in MP4", []Tonspur{{Codec: "dts", Kanaele: 6}, {Codec: "eac3", Kanaele: 6}}, true, "aac0 copy1"},
-		{"DTS dahinter in MP4", []Tonspur{{Codec: "aac", Kanaele: 2}, {Codec: "dts", Kanaele: 6}}, true, "copy0 aac1"},
-		{"DTS in MKV bleibt", []Tonspur{{Codec: "dts", Kanaele: 6}}, false, "aac0 copy0"},
-		{"AAC 7.1 ist kein brauchbares AAC", []Tonspur{{Codec: "aac", Kanaele: 8}}, false, "aac0 copy0"},
+		{"ohne Ton", nil, true, "ger", ""},
+		{"AAC Stereo vorn bleibt", []Tonspur{{Codec: "aac", Kanaele: 2}, {Codec: "ac3", Kanaele: 6}}, true, "", "copy0 copy1"},
+		{"AC-3 5.1 bekommt Stereo und 5.1 davor", []Tonspur{{Codec: "ac3", Kanaele: 6}}, true, "", "aac2k0 aac6k0 copy0"},
+		{"AAC 5.1 vorn: Stereo davor, 5.1 kopiert", []Tonspur{{Codec: "aac", Kanaele: 6}, {Codec: "ac3", Kanaele: 2}}, true, "", "aac2k0 copy0 copy1"},
+		{"Mono bleibt Mono", []Tonspur{{Codec: "mp3", Kanaele: 1}}, true, "", "aac1k0 copy0"},
+		{"DTS vorn in MP4", []Tonspur{{Codec: "dts", Kanaele: 6}, {Codec: "eac3", Kanaele: 6}}, true, "", "aac2k0 aac6k0 copy1"},
+		{"DTS dahinter in MP4", []Tonspur{{Codec: "aac", Kanaele: 2}, {Codec: "dts", Kanaele: 6}}, true, "", "copy0 aac6k1"},
+		{"FLAC Stereo vorn in MP4", []Tonspur{{Codec: "flac", Kanaele: 2}}, true, "", "aac2k0"},
+		{"DTS in MKV bleibt", []Tonspur{{Codec: "dts", Kanaele: 6}}, false, "", "aac2k0 aac6k0 copy0"},
+		{"AAC 7.1", []Tonspur{{Codec: "aac", Kanaele: 8}}, true, "", "aac2k0 aac6k0 copy0"},
+		{"Deutsch an zweiter Stelle", []Tonspur{{Codec: "ac3", Kanaele: 6, Sprache: "eng"}, {Codec: "ac3", Kanaele: 6, Sprache: "deu"}}, true, "ger", "aac2k1 aac6k1 copy0 copy1"},
+		{"keine deutsche Spur", []Tonspur{{Codec: "aac", Kanaele: 2, Sprache: "eng"}}, true, "ger", "copy0"},
 	}
 	for _, f := range faelle {
-		if got := kurz(tonPlan(f.spuren, f.mp4)); got != f.plan {
+		if got := kurz(tonPlan(f.spuren, f.mp4, f.sprache)); got != f.plan {
 			t.Errorf("%s: %q, erwartet %q", f.name, got, f.plan)
 		}
 	}
 
-	args := tonArgumente(tonPlan([]Tonspur{{Codec: "dts", Kanaele: 8, Sprache: "de"}, {Codec: "ac3", Kanaele: 2}}, true))
+	args := tonArgumente(tonPlan([]Tonspur{{Codec: "dts", Kanaele: 8, Sprache: "de"}, {Codec: "ac3", Kanaele: 2}}, true, ""))
 	for angabe, wert := range map[string]string{
-		"-c:a:0": "aac", "-b:a:0": "384k", "-filter:a:0": aacFilter, "-disposition:a:0": "default",
-		"-c:a:1": "copy", "-disposition:a:1": "0",
+		"-c:a:0": "aac", "-b:a:0": "192k", "-filter:a:0": aacStereoMix, "-disposition:a:0": "default",
+		"-c:a:1": "aac", "-b:a:1": "448k", "-filter:a:1": aacFilter, "-disposition:a:1": "0",
+		"-c:a:2": "copy", "-disposition:a:2": "0",
 	} {
 		if got := wertNach(args, angabe); got != wert {
 			t.Errorf("%s = %q, erwartet %q (%v)", angabe, got, wert, args)

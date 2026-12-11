@@ -35,11 +35,12 @@ func TestErgebnisEndung(t *testing.T) {
 			Tonspuren:        []Tonspur{{Codec: "aac"}, {Codec: "ac3"}, {Codec: "eac3"}, {Codec: "mp3"}, {Codec: "alac"}},
 			UntertitelCodecs: []string{"subrip", "ass", "mov_text", "webvtt"}}, false, endungMP4, false},
 		{"ohne Ton", ContainerMP4, VideoInfo{VideoCodec: "h264"}, false, endungMP4, false},
-		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMKV, true},
-		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMKV, true},
+		// Seit 0.27.0 wird das alles MP4 (Ton AAC, Bild-Untertitel daneben).
+		{"DTS-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "aac"}, {Codec: "dts"}}}, false, endungMP4, false},
+		{"Opus-Ton", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "opus"}}}, false, endungMP4, false},
 		{"Bild-Untertitel", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac,
-			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, false, endungMKV, true},
-		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMKV, true},
+			UntertitelCodecs: []string{"subrip", "hdmv_pgs_subtitle"}}, true, endungMP4, false},
+		{"Schriften", ContainerMP4, VideoInfo{VideoCodec: "h264", Tonspuren: aac, Anhaenge: 2}, false, endungMP4, false},
 		// Beim Umwandeln wird das Bild ohnehin neu kodiert, nur beim Umpacken zählt es.
 		{"Umwandeln aus MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, false, endungMP4, false},
 		{"Umpacken MPEG-2", ContainerMP4, VideoInfo{VideoCodec: "mpeg2video", Tonspuren: aac}, true, endungMKV, true},
@@ -52,6 +53,16 @@ func TestErgebnisEndung(t *testing.T) {
 		endung, grund := ergebnisEndung(f.info, e, f.umpacken)
 		if endung != f.endung || (grund != "") != f.mitGrund {
 			t.Errorf("%s: bekommen %q mit Grund %q, erwartet %q (Grund: %v)", f.name, endung, grund, f.endung, f.mitGrund)
+		}
+	}
+	// mkv2mp4 löscht Originale und bleibt deshalb streng verlustfrei.
+	for _, info := range []VideoInfo{
+		{VideoCodec: "h264", Tonspuren: []Tonspur{{Codec: "dts"}}},
+		{VideoCodec: "h264", UntertitelCodecs: []string{"hdmv_pgs_subtitle"}},
+		{VideoCodec: "h264", Anhaenge: 1},
+	} {
+		if mp4Hindernis(info, true, true) == "" {
+			t.Errorf("streng: %+v muesste ein Hindernis haben", info)
 		}
 	}
 }

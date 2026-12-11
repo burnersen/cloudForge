@@ -4,20 +4,22 @@
 
 package main
 
-// Ton und Untertitel des Ergebnisses (seit 0.24.0, Nutzerwunsch 04.12.2026).
+// Ton und Untertitel des Ergebnisses (seit 0.24.0, Nutzerwunsch 04.12.2026;
+// seit 0.27.0 neu geordnet, Nutzerwunsch 11.12.2026).
 //
-// Ton: Die erste Spur ist immer AAC, aus der ersten Tonspur der Quelle —
-// AAC spielt in jedem Browser (vault-player), auf jedem Apple-Gerät und per
-// AirPlay. Danach folgen alle Originalspuren unverändert. Seit 0.25.0 wird
-// eine Datei MKV, wenn MP4 etwas nicht verlustfrei aufnimmt (container.go);
-// tonPlan und untertitelPlan wandeln oder lassen dann nichts mehr weg. Ihre
-// Regeln für MP4 (nicht Passendes wird AAC, Bild-Untertitel fallen weg)
-// bleiben als Sicherheitsnetz.
-// Die AAC-Einstellungen sind die aus NVENCForge (aformat, 48 kHz, höchstens
-// 5.1).
+// Ton, in dieser Reihenfolge:
+//  1. AAC Stereo, die Standardspur (Mono bleibt Mono). Sie spielt in jedem
+//     Browser, auf jedem Apple-Gerät, per AirPlay und auf jedem Fernseher.
+//  2. AAC 5.1, wenn die Quelle Surround hat.
+//  3. Alle Originalspuren, unverändert. Was MP4 nicht aufnimmt (DTS, TrueHD,
+//     Opus, FLAC ...), wird dort AAC (seit 0.27.0 wird alles MP4).
+// Beide AAC-Spuren entstehen aus der Spur in der Sprache tonSprache (ab Werk
+// ger), gibt es keine, aus der ersten. Schon passendes AAC wird nur kopiert.
 //
-// Untertitel: MP4 nimmt nur Text auf (mov_text). Ein OCR-Werkzeug, das
-// Bild-Untertitel in Text verwandeln könnte, gibt es hier nicht.
+// Untertitel: MP4 nimmt nur Text auf (mov_text). Bild-Untertitel (Blu-ray,
+// DVD) legt CloudForge seit 0.27.0 als eigene Datei neben das Ergebnis
+// (beilagen.go). Keine Spur schaltet sich von selbst ein, ausser
+// "erzwungene" (nur für fremdsprachige Stellen).
 // Jede Spur bekommt einen dreistelligen Sprachcode (ger, eng), den Apple
 // erwartet.
 
@@ -30,6 +32,15 @@ import (
 const (
 	aacMaxKanaele = 6
 	aacFilter     = "aformat=sample_rates=48000:channel_layouts=mono|stereo|5.1"
+
+	// aacStereoMix mischt Surround nach Stereo, ohne dass die Sprache
+	// absäuft. ffmpeg normalisiert die Mischung sonst je nach Sampleformat
+	// der Quelle: gemessen 11.12.2026 kam der Center (Dialog) 10,6 dB leiser
+	// an. Mit rematrix_maxval=0 bleibt der Center bei -3 dB (wie ein
+	// AV-Receiver mischt), der Tiefbass entfällt, und alimiter fängt Spitzen
+	// ab, damit nichts übersteuert (gemessen: 7.1-Rauschen, Spitze -0,2 dB).
+	aacStereoMix = "aresample=48000:out_chlayout=stereo:lfe_mix_level=0:rematrix_maxval=0," +
+		"alimiter=limit=0.98:level=0"
 )
 
 // tonSpurPlan beschreibt eine Tonspur des Ergebnisses.
@@ -38,6 +49,7 @@ type tonSpurPlan struct {
 	aac     bool // umwandeln statt kopieren
 	kanaele int  // nur mit aac: Kanäle des Ergebnisses
 	kbps    int  // nur mit aac
+	filter  string
 	titel   string
 	sprache string
 }
@@ -47,54 +59,105 @@ func passtInBehaelter(codec string, mp4 bool) bool {
 	return !mp4 || mp4Ton[strings.ToLower(codec)]
 }
 
-// istBrauchbaresAAC: eine AAC-Spur, die so, wie sie ist, überall spielt.
-func istBrauchbaresAAC(t Tonspur) bool {
-	return strings.EqualFold(t.Codec, "aac") && t.Kanaele <= aacMaxKanaele
-}
+func istAAC(t Tonspur) bool { return strings.EqualFold(t.Codec, "aac") }
+
+// istStereoAAC: eine AAC-Spur mit höchstens zwei Kanälen, die so, wie sie
+// ist, als Standardspur taugt.
+func istStereoAAC(t Tonspur) bool { return istAAC(t) && t.Kanaele <= 2 }
 
 // aacWerte: Kanäle und Bitrate einer AAC-Spur aus einer Quelle mit kanaele.
-// Stereo 192 kbit/s, 5.1 384 kbit/s (64 je Kanal).
+// Mono 128, Stereo 192, 5.1 448 kbit/s (seit 0.27.0, vorher 384: oft ist
+// sie in MP4 der einzige Surround-Ton).
 func aacWerte(kanaele int) (int, int) {
-	if kanaele <= 0 {
-		kanaele = 2
-	}
-	kanaele = min(kanaele, aacMaxKanaele)
-	switch kanaele {
-	case 1:
+	switch {
+	case kanaele <= 0:
+		return 2, 192
+	case kanaele == 1:
 		return 1, 128
-	case 2:
+	case kanaele == 2:
 		return 2, 192
 	}
-	return kanaele, max(256, 64*kanaele)
+	return aacMaxKanaele, 448
+}
+
+// tonQuelle: die Spur, aus der die AAC-Spuren vorn entstehen, die erste in
+// der Sprache sprache, sonst die erste überhaupt.
+func tonQuelle(spuren []Tonspur, sprache string) int {
+	if ziel := sprachCode(sprache); ziel != "" {
+		for nummer, t := range spuren {
+			if sprachCode(t.Sprache) == ziel || bibliographisch(sprachCode(t.Sprache)) == bibliographisch(ziel) {
+				return nummer
+			}
+		}
+	}
+	return 0
+}
+
+// bibliographisch: ISO 639-2 kennt für einige Sprachen zwei Schreibweisen
+// (deu/ger, fra/fre ...). Verglichen wird in der Schreibweise der MKV-Dateien.
+func bibliographisch(code string) string {
+	if b, ok := terminologischZuB[code]; ok {
+		return b
+	}
+	return code
+}
+
+var terminologischZuB = map[string]string{
+	"deu": "ger", "fra": "fre", "nld": "dut", "ces": "cze", "zho": "chi", "ell": "gre",
 }
 
 // tonPlan legt fest, welche Tonspuren das Ergebnis bekommt, in dieser
-// Reihenfolge.
-func tonPlan(spuren []Tonspur, mp4 bool) []tonSpurPlan {
+// Reihenfolge. sprache ist tonSprache aus der INI.
+func tonPlan(spuren []Tonspur, mp4 bool, sprache string) []tonSpurPlan {
 	if len(spuren) == 0 {
 		return nil
 	}
-	aacSpur := func(nummer int) tonSpurPlan {
+	aacSpur := func(nummer, kanaele int) tonSpurPlan {
 		t := spuren[nummer]
-		kanaele, kbps := aacWerte(t.Kanaele)
-		return tonSpurPlan{quelle: nummer, aac: true, kanaele: kanaele, kbps: kbps,
+		kanaele, kbps := aacWerte(kanaele)
+		filter := aacFilter
+		if kanaele == 2 && t.Kanaele > 2 {
+			filter = aacStereoMix
+		}
+		return tonSpurPlan{quelle: nummer, aac: true, kanaele: kanaele, kbps: kbps, filter: filter,
 			titel:   fmt.Sprintf("AAC %s (aus %s)", kanalText(kanaele), strings.ToUpper(t.Codec)),
 			sprache: sprachCode(t.Sprache)}
 	}
-
-	var plan []tonSpurPlan
-	ersteIstAAC := istBrauchbaresAAC(spuren[0])
-	if !ersteIstAAC {
-		plan = append(plan, aacSpur(0))
+	kopie := func(nummer int) tonSpurPlan {
+		return tonSpurPlan{quelle: nummer, sprache: sprachCode(spuren[nummer].Sprache)}
 	}
+
+	q := tonQuelle(spuren, sprache)
+	quelle := spuren[q]
+	var plan []tonSpurPlan
+	schonDa := false // die Quellspur steht schon unverändert vorn
+
+	// 1. Stereo (Mono bleibt Mono).
+	if istStereoAAC(quelle) {
+		plan, schonDa = append(plan, kopie(q)), true
+	} else {
+		plan = append(plan, aacSpur(q, min(max(quelle.Kanaele, 0), 2)))
+	}
+	// 2. AAC 5.1 bei Surround.
+	surroundFertig := false
+	if quelle.Kanaele > 2 {
+		if istAAC(quelle) && quelle.Kanaele <= aacMaxKanaele {
+			plan, schonDa = append(plan, kopie(q)), true
+		} else {
+			plan = append(plan, aacSpur(q, aacMaxKanaele))
+			surroundFertig = true
+		}
+	}
+	// 3. Die Originale.
 	for nummer, t := range spuren {
 		switch {
+		case nummer == q && schonDa:
 		case passtInBehaelter(t.Codec, mp4):
-			plan = append(plan, tonSpurPlan{quelle: nummer, sprache: sprachCode(t.Sprache)})
-		case nummer == 0:
-			// Die erste Spur steht schon als AAC vorn, doppelt braucht es sie nicht.
+			plan = append(plan, kopie(nummer))
+		case nummer == q && (surroundFertig || quelle.Kanaele <= 2):
+			// Passt nicht in MP4 und steht schon als AAC vorn.
 		default:
-			plan = append(plan, aacSpur(nummer))
+			plan = append(plan, aacSpur(nummer, t.Kanaele))
 		}
 	}
 	return plan
@@ -125,7 +188,7 @@ func tonArgumente(plan []tonSpurPlan) []string {
 			args = append(args,
 				"-c"+spur, "aac",
 				"-b"+spur, fmt.Sprintf("%dk", p.kbps),
-				"-filter"+spur, aacFilter,
+				"-filter"+spur, p.filter,
 				"-metadata:s"+spur, "title="+p.titel)
 		} else {
 			args = append(args, "-c"+spur, "copy")
@@ -147,28 +210,31 @@ type untertitelSpur struct {
 	quelle     int    // Nummer in der Quelle (0:s:N)
 	behandlung string // copy, mov_text oder srt
 	sprache    string
+	erzwungen  bool
 }
 
 // untertitelPlan: In MKV kommt jede Spur mit — 1:1, nur das MP4-Textformat
 // wird SRT (MKV kann es nicht aufnehmen). In MP4 nur Textuntertitel, als
-// mov_text.
-func untertitelPlan(codecs, sprachen []string, mp4 bool) []untertitelSpur {
+// mov_text; Bild-Untertitel kommen als Datei daneben (beilagen.go).
+// erzwungen sagt je Spur, ob sie als "erzwungen" markiert ist.
+func untertitelPlan(codecs, sprachen []string, erzwungen []bool, mp4 bool) []untertitelSpur {
 	var plan []untertitelSpur
 	for nummer, codec := range codecs {
 		sprache := ""
 		if nummer < len(sprachen) {
 			sprache = sprachCode(sprachen[nummer])
 		}
+		zwang := nummer < len(erzwungen) && erzwungen[nummer]
 		behandlung := "copy"
 		switch {
 		case mp4 && !mp4Untertitel[codec]:
-			continue // Bild-Untertitel: passt nicht in MP4 (spurenHinweise)
+			continue // Bild-Untertitel: Datei daneben (beilagen.go)
 		case mp4 && codec != untertitelMP4Text:
 			behandlung = untertitelMP4Text
 		case !mp4 && codec == untertitelMP4Text:
 			behandlung = untertitelSRT
 		}
-		plan = append(plan, untertitelSpur{quelle: nummer, behandlung: behandlung, sprache: sprache})
+		plan = append(plan, untertitelSpur{quelle: nummer, behandlung: behandlung, sprache: sprache, erzwungen: zwang})
 	}
 	return plan
 }
@@ -184,15 +250,21 @@ func untertitelArgumente(plan []untertitelSpur) []string {
 		if p.sprache != "" {
 			args = append(args, "-metadata:s"+spur, "language="+p.sprache)
 		}
+		// Nie von selbst an, ausser erzwungene (seit 0.27.0).
+		kennung := "0"
+		if p.erzwungen {
+			kennung = "forced"
+		}
+		args = append(args, "-disposition"+spur, kennung)
 	}
 	return args
 }
 
 // spurenHinweise sagt, was mit Ton und Untertiteln geschieht, wo es vom
 // reinen Kopieren abweicht — für Fenster und Protokoll.
-func spurenHinweise(info VideoInfo, mp4 bool) []string {
+func spurenHinweise(info VideoInfo, mp4 bool, sprache string) []string {
 	var hinweise []string
-	for _, p := range tonPlan(info.Tonspuren, mp4) {
+	for _, p := range tonPlan(info.Tonspuren, mp4, sprache) {
 		if p.aac {
 			hinweise = append(hinweise, "Tonspur "+fmt.Sprint(p.quelle+1)+" ("+strings.ToUpper(info.Tonspuren[p.quelle].Codec)+") wird als "+p.titel+" angelegt")
 		}
@@ -200,23 +272,20 @@ func spurenHinweise(info VideoInfo, mp4 bool) []string {
 	if !mp4 {
 		return hinweise
 	}
+	gesehen := map[string]bool{}
 	for _, t := range info.Tonspuren {
-		if !passtInBehaelter(t.Codec, true) {
-			hinweise = append(hinweise, strings.ToUpper(t.Codec)+"-Ton passt nicht in MP4 und bleibt nur als AAC")
+		codec := strings.ToLower(t.Codec)
+		if !passtInBehaelter(codec, true) && !gesehen[codec] {
+			gesehen[codec] = true
+			hinweise = append(hinweise, strings.ToUpper(codec)+"-Ton passt nicht in MP4 und ist im Ergebnis nur als AAC da "+
+				"(die Originaldatei bleibt mit originalBehandlung=verschieben erhalten)")
 		}
 	}
-	var weg []string
-	for _, codec := range info.UntertitelCodecs {
-		if !mp4Untertitel[codec] {
-			weg = append(weg, codec)
-		}
-	}
-	if len(weg) > 0 {
-		hinweise = append(hinweise, fmt.Sprintf("%d Bild-Untertitel (%s) passen nicht in MP4 und fallen weg (kein OCR-Werkzeug vorhanden)",
-			len(weg), strings.Join(weg, ", ")))
+	if n := len(bildUntertitel(info)); n > 0 {
+		hinweise = append(hinweise, fmt.Sprintf("%d Bild-Untertitel kommen als Datei neben das Ergebnis (.sup/.mks, Infuse und VLC laden sie)", n))
 	}
 	if info.Anhaenge > 0 {
-		hinweise = append(hinweise, fmt.Sprintf("%d Anhang/Anhaenge (etwa Schriften) passen nicht in MP4 und fallen weg", info.Anhaenge))
+		hinweise = append(hinweise, fmt.Sprintf("%d Anhang/Anhaenge (etwa Schriften) entfallen, MP4-Untertitel haben keine eigene Schrift", info.Anhaenge))
 	}
 	return hinweise
 }

@@ -8,12 +8,12 @@ package main
 // Nutzerwunsch 12.10.2026). iPhone und andere Apple-Geräte öffnen ohne
 // Zusatz-App nur MP4.
 //
-// MP4 nimmt weniger auf als MKV. Passt etwas nicht hinein (Ton wie DTS oder
-// TrueHD, Bild-Untertitel, Anhänge wie Schriften), wird die Datei MKV, mit
-// dem Grund im Protokoll — es geht nie etwas verloren (seit 0.25.0,
-// Nutzerentscheidung 05.12.2026; 0.24.0 hatte solchen Ton zu AAC gemacht und
-// Bild-Untertitel weggelassen). Eine AAC-Spur kommt in beiden Behältern vorn
-// dazu (ton.go).
+// MP4 nimmt weniger auf als MKV. Seit 0.27.0 wird trotzdem alles MP4
+// (Nutzerentscheidung 11.12.2026, vorher blieb solches MKV): Ton wie DTS oder
+// TrueHD wird AAC (ton.go), Bild-Untertitel kommen als Datei daneben
+// (beilagen.go), Schriften entfallen. Nur mkv2mp4, das die Originale löscht,
+// bleibt streng verlustfrei (mp4Hindernis mit streng). MKV bleibt es nur,
+// wenn beim reinen Umpacken das Bildformat nicht in MP4 spielt.
 
 import (
 	"bufio"
@@ -73,17 +73,21 @@ func ergebnisEndung(info VideoInfo, e Einstellungen, umpacken bool) (endung, mkv
 	if e.Container != ContainerMP4 {
 		return endungMKV, ""
 	}
-	if grund := mp4Hindernis(info, umpacken); grund != "" {
+	if grund := mp4Hindernis(info, umpacken, false); grund != "" {
 		return endungMKV, grund
 	}
 	return endungMP4, ""
 }
 
-// mp4Hindernis nennt, was nicht verlustfrei in eine MP4 passt, oder "".
-func mp4Hindernis(info VideoInfo, umpacken bool) string {
+// mp4Hindernis nennt, was nicht in eine MP4 passt, oder "". streng: auch
+// alles, was nur mit Verlust hineinkäme (Ton, Bild-Untertitel, Schriften).
+func mp4Hindernis(info VideoInfo, umpacken, streng bool) string {
 	var gruende []string
 	if umpacken && !mp4Bild[info.VideoCodec] {
 		gruende = append(gruende, "Bildformat "+info.VideoCodec)
+	}
+	if !streng {
+		return strings.Join(gruende, ", ")
 	}
 	gesehen := map[string]bool{}
 	for _, t := range info.Tonspuren {
@@ -162,10 +166,10 @@ func ausgabeText(codec, container string) string {
 		fmt.Fprintf(&text, "Bildformat ab jetzt: %s.\n", codecName(codec))
 	}
 	fmt.Fprintf(&text, "Behaelter ab jetzt: %s.\n", strings.ToUpper(container))
-	text.WriteString("Ton: erste Spur AAC (spielt in jedem Browser), danach die Originalspuren.\n")
+	text.WriteString("Ton: 1. AAC Stereo (Standard), 2. AAC 5.1 bei Surround, danach die Originalspuren.\n")
 	if container == ContainerMP4 {
 		text.WriteString("In MP4 wird Ton, den MP4 nicht aufnimmt (etwa DTS), zu AAC; Bild-Untertitel\n" +
-			"und Anhaenge fallen weg - das steht dann im Protokoll.\n")
+			"kommen als Datei daneben (.sup), Schriften entfallen - das steht dann im Protokoll.\n")
 	}
 	text.WriteString("Gilt ab dem naechsten Start. Ein Lauf, der gerade arbeitet, bleibt bei\n" +
 		"seiner Einstellung. Schon fertige Ergebnisse bleiben, wie sie sind.")
@@ -183,7 +187,7 @@ func AusgabeFestlegen(iniPfad string, e Einstellungen, eingabe io.Reader) error 
 	})
 	container := auswahlFragen(leser, "Behaelter der Ergebnisse", e.Container, []auswahl{
 		{ContainerMP4, "MP4 - spielt ueberall auf Apple-Geraeten und im Browser"},
-		{ContainerMKV, "MKV - nimmt alles auf (DTS-Ton, Bild-Untertitel, Schriften)"},
+		{ContainerMKV, "MKV - nimmt alles unveraendert auf (DTS-Ton, Bild-Untertitel, Schriften)"},
 	})
 	if err := IniWertSetzen(iniPfad, "codec", codec); err != nil {
 		return err

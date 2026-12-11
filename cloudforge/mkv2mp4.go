@@ -158,7 +158,7 @@ func mkv2mp4Ankuendigung(dateien []string, ausgabe string) string {
 	}
 	return fmt.Sprintf("\nmkv2mp4: %d MKV-Datei(en), zusammen %s:\n%s\n"+
 		"Sie werden verlustfrei nach MP4 umgepackt (Bild und Ton unveraendert, vorn\n"+
-		"kommt eine AAC-Spur dazu, falls keine da ist) und nach %s gelegt.\n"+
+		"kommen AAC Stereo und bei Surround AAC 5.1 dazu) und nach %s gelegt.\n"+
 		"Jedes Original wird danach GELOESCHT - erst, wenn seine MP4 geprueft am\n"+
 		"Ziel liegt. Was MP4 nicht verlustfrei aufnimmt (DTS-Ton, Bild-Untertitel,\n"+
 		"Schriften), bleibt als MKV liegen.\n\n"+
@@ -190,9 +190,8 @@ func mkvUmpacken(ctx context.Context, anz *Anzeige, pfad, ausgabe string, e Eins
 	if err != nil {
 		return "", err
 	}
-	alsMP4 := e
-	alsMP4.Container = ContainerMP4
-	if _, mkvGrund := ergebnisEndung(info, alsMP4, true); mkvGrund != "" {
+	// Streng verlustfrei: mkv2mp4 löscht das Original (container.go).
+	if mkvGrund := mp4Hindernis(info, true, true); mkvGrund != "" {
 		return "bleibt MKV - " + mkvGrund, nil
 	}
 	ziel := filepath.Join(ausgabe, mp4NameFuer(pfad, info.VideoCodec))
@@ -221,7 +220,7 @@ func mkvUmpacken(ctx context.Context, anz *Anzeige, pfad, ausgabe string, e Eins
 	lokalesErgebnis := filepath.Join(arbeitsplatz, "umgepackt"+endungMP4)
 	auftrag := EncodeAuftrag{Quelle: lokaleQuelle, Ziel: lokalesErgebnis, Umpacken: true,
 		UntertitelCodecs: info.UntertitelCodecs, UntertitelSprachen: info.UntertitelSprachen,
-		Tonspuren: info.Tonspuren, QuellBildCodec: info.VideoCodec}
+		UntertitelErzwungen: info.UntertitelErzwungen, Tonspuren: info.Tonspuren, QuellBildCodec: info.VideoCodec}
 	if err := Kodieren(ctx, auftrag, e, info.DauerSek, anz.Stand); err != nil {
 		return "", err
 	}
